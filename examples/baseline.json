@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "run_id": "synthetic-baseline",
+  "suite": {"suite_id": "structured-demo", "suite_revision": "1", "protocol_id": "illustrative-protocol-1"},
+  "device": {"label": "synthetic-device", "os": "illustrative-os"},
+  "model": {"label": "synthetic-model", "revision": "baseline-example"},
+  "runtime": {"label": "synthetic-runtime", "version": "1"},
+  "source": {"kind": "synthetic", "description": "Illustrative values only; no device or model was run.", "claims": []},
+  "cases": [
+    {"case_id": "case-001", "status": "ok", "expected": {"answer": 42}, "actual": {"answer": 42}, "metrics": {"ttft_ms": 100, "decode_tokens_per_s": 20, "peak_rss_mib": 200}},
+    {"case_id": "case-002", "status": "ok", "expected": [1, 2], "actual": [2, 1], "metrics": {"ttft_ms": 1000, "decode_tokens_per_s": null}},
+    {"case_id": "case-003", "status": "error", "expected": null, "metrics": {}},
+    {"case_id": "case-004", "status": "oom", "expected": {"answer": 7}, "metrics": {"peak_rss_mib": 300}}
+  ]
+}
