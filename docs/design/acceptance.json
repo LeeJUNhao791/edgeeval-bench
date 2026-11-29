@@ -1,0 +1,191 @@
+{
+  "document_version": 1,
+  "project": "EdgeEval-Bench",
+  "status": "draft_pending_user_confirmation",
+  "implementation_performed": false,
+  "recommended_approach": "fixed_json_v1_python311_stdlib_cli",
+  "input_profile": {
+    "max_file_bytes": 16777216,
+    "max_cases": 10000,
+    "max_container_depth": 32,
+    "root_container_depth": 1,
+    "max_number_token_ascii_chars": 64,
+    "max_decimal_coefficient_digits": 37,
+    "decimal_tuple_exponent_min": -18,
+    "decimal_tuple_exponent_max": 18,
+    "max_absolute_number": 1000000000000000000,
+    "scope": "Every JSON number, including expected/actual; all bounds are mandatory and inclusive. Reject instead of coercing, rounding, truncating, or expanding.",
+    "limit_error": "Exit 2 E_LIMIT; read at most byte limit+1; inspect container depth before json.loads."
+  },
+  "input_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "EdgeEval saved run v1",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["schema_version", "run_id", "suite", "device", "model", "runtime", "source", "cases"],
+    "properties": {
+      "schema_version": {"type": "integer", "const": 1},
+      "run_id": {"$ref": "#/$defs/id"},
+      "suite": {
+        "type": "object", "additionalProperties": false,
+        "required": ["suite_id", "suite_revision", "protocol_id"],
+        "properties": {
+          "suite_id": {"$ref": "#/$defs/id"},
+          "suite_revision": {"$ref": "#/$defs/id"},
+          "protocol_id": {"$ref": "#/$defs/id"}
+        }
+      },
+      "device": {
+        "type": "object", "additionalProperties": false,
+        "required": ["label", "os"],
+        "properties": {"label": {"$ref": "#/$defs/text"}, "os": {"$ref": "#/$defs/text"}}
+      },
+      "model": {
+        "type": "object", "additionalProperties": false,
+        "required": ["label", "revision"],
+        "properties": {"label": {"$ref": "#/$defs/text"}, "revision": {"$ref": "#/$defs/text"}}
+      },
+      "runtime": {
+        "type": "object", "additionalProperties": false,
+        "required": ["label", "version"],
+        "properties": {"label": {"$ref": "#/$defs/text"}, "version": {"$ref": "#/$defs/text"}}
+      },
+      "source": {
+        "type": "object", "additionalProperties": false,
+        "required": ["kind", "description", "claims"],
+        "properties": {
+          "kind": {"enum": ["synthetic", "imported"]},
+          "description": {"$ref": "#/$defs/text"},
+          "claims": {"type": "array", "items": {"$ref": "#/$defs/text"}}
+        }
+      },
+      "cases": {"type": "array", "minItems": 1, "maxItems": 10000, "items": {"$ref": "#/$defs/case"}}
+    },
+    "$defs": {
+      "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"},
+      "text": {"type": "string", "pattern": "\\S"},
+      "nonnegative_or_null": {"type": ["number", "null"], "minimum": 0},
+      "positive_or_null": {"type": ["number", "null"], "exclusiveMinimum": 0},
+      "json_value": {
+        "oneOf": [
+          {"type": "null"}, {"type": "boolean"}, {"type": "number"}, {"type": "string"},
+          {"type": "array", "items": {"$ref": "#/$defs/json_value"}},
+          {"type": "object", "additionalProperties": {"$ref": "#/$defs/json_value"}}
+        ]
+      },
+      "metrics": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "ttft_ms": {"$ref": "#/$defs/nonnegative_or_null"},
+          "decode_tokens_per_s": {"$ref": "#/$defs/positive_or_null"},
+          "peak_rss_mib": {"$ref": "#/$defs/nonnegative_or_null"}
+        }
+      },
+      "case": {
+        "type": "object", "additionalProperties": false,
+        "required": ["case_id", "status", "expected", "metrics"],
+        "properties": {
+          "case_id": {"$ref": "#/$defs/id"},
+          "status": {"enum": ["ok", "error", "oom"]},
+          "expected": {"$ref": "#/$defs/json_value"},
+          "actual": {"$ref": "#/$defs/json_value"},
+          "metrics": {"$ref": "#/$defs/metrics"}
+        },
+        "allOf": [{
+          "if": {"properties": {"status": {"const": "ok"}}},
+          "then": {"required": ["actual"]},
+          "else": {"not": {"required": ["actual"]}}
+        }]
+      }
+    }
+  },
+  "invariants": [
+    {"id": "I01", "rule": "Decode strict UTF-8 without BOM; reject duplicate object keys at every depth and all non-JSON number constants."},
+    {"id": "I02", "rule": "All JSON numbers obey input_profile and remain exact. Numeric metric validation rejects booleans and strings; schema_version is an integer token with value 1, never true or 1.0."},
+    {"id": "I03", "rule": "case_id values are unique within each run. Use full identifier matching; a trailing newline does not satisfy the ID pattern."},
+    {"id": "I04", "rule": "Comparison requires different run_id values and identical suite objects, case_id sets, and expected JSON values per case."},
+    {"id": "I05", "rule": "JSON equality is recursive: object order ignored, array order retained, strings exact, booleans distinct from numbers, and numbers compared by exact decimal value."},
+    {"id": "I06", "rule": "A missing metric and an explicit null are unavailable and normalize to null, never zero. A null actual on an ok case is the JSON value null, never missing."},
+    {"id": "I07", "rule": "Each metric summary uses only cases with both statuses ok and both values available. Means and candidate-minus-baseline delta use that same paired set."},
+    {"id": "I08", "rule": "No paired cases gives paired_count 0 and null means/delta. excluded_case_ids contains every suite case outside that metric's paired set."},
+    {"id": "I09", "rule": "Accuracy denominator includes every case including error/oom; source statuses and metrics are unverified reports, not observations made by EdgeEval."},
+    {"id": "I10", "rule": "Use Fraction for exact means/deltas/rates; integer divmod rounds half up (ties away from zero) to 6 decimal places. A fixed-report writer emits trusted decimal number tokens and json.dumps-escaped strings, never float or string marker substitution. No thresholds or performance percentage change."},
+    {"id": "I11", "rule": "Hash original bytes and parse that same in-memory byte snapshot; read-only inputs, with pre/post hashes equal in the controlled end-to-end test."},
+    {"id": "I12", "rule": "Output parent must exist and target directory must not exist; validate and render before exclusive creation. Never overwrite or remove previous files, including partial outputs."},
+    {"id": "I13", "rule": "All input-controlled HTML text is escaped with quote escaping. No scripts, network resources, navigable links, raw HTML, or automatic browser launch."},
+    {"id": "I14", "rule": "Every report is unverified; source kinds remain visible and any synthetic source produces a prominent synthetic banner. airgap/NPU/measured claims stay plain unverified text."}
+  ],
+  "report_contract": {
+    "top_level_keys": ["report_schema_version", "inputs", "compatibility", "accuracy", "status_counts", "metrics", "cases", "provenance"],
+    "report_schema_version": 1,
+    "inputs_each_side": ["path", "sha256", "run_id", "suite", "device", "model", "runtime", "source"],
+    "compatibility": {"status": "compatible", "metadata_differences": "Sorted list of {field, baseline, candidate} for differing device/model/runtime leaf fields; empty list allowed."},
+    "accuracy": {"baseline_and_candidate": ["matched", "total", "rate"], "delta_rate": "candidate.rate minus baseline.rate, calculated before rounding"},
+    "status_counts_each_side": ["ok", "error", "oom"],
+    "metric_keys": ["ttft_ms", "decode_tokens_per_s", "peak_rss_mib"],
+    "metric_summary_fields": ["paired_count", "excluded_case_ids", "baseline_mean", "candidate_mean", "delta"],
+    "case_fields": ["case_id", "baseline", "candidate"],
+    "case_each_side_fields": ["status", "exact_match", "metrics"],
+    "case_metrics": "All three fixed metric keys are emitted; unavailable values are null. The original expected/actual values remain in the hashed input rather than being duplicated in reports.",
+    "provenance": {
+      "verification": "unverified",
+      "source_kinds": "Object with baseline and candidate values copied from their source.kind",
+      "contains_synthetic": "Boolean, true if either source.kind is synthetic",
+      "limitations": ["Offline input only; all source claims unverified.", "No device, model, airgap, NPU, or real-performance verification.", "No statistical significance or experimental comparability certification."]
+    },
+    "html_csp": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+    "determinism": "Same input bytes at the same absolute paths produce identical report contents; no generation timestamp or random fields. Case IDs and metadata differences are sorted."
+  },
+  "cli_contract": {
+    "commands": ["python -m edgeeval validate INPUT", "python -m edgeeval compare BASELINE CANDIDATE --out NEW_DIRECTORY"],
+    "compare_artifacts": ["report.json", "report.html"],
+    "validate_stdout": ["valid", "schema_version", "run_id", "case_count", "path", "sha256", "source_kind", "verification"],
+    "compare_stdout": ["valid", "report_json", "report_html"],
+    "success_values": {"valid": true, "verification": "unverified"},
+    "failure_stderr": {"error": {"code": "stable enum listed below", "message": "human-readable reason", "location": "JSON path or filesystem/argument location"}},
+    "error_codes": ["E_ARGUMENT", "E_JSON", "E_SCHEMA", "E_LIMIT", "E_DUPLICATE_CASE", "E_INCOMPATIBLE", "E_OUTPUT_EXISTS", "E_IO"],
+    "exit_codes": {"0": "Operation completed, regardless of result differences", "2": "Argument, JSON, schema, profile limit, compatibility or existing-output error", "1": "I/O error; may include partial new output artifacts"}
+  },
+  "tests": [
+    {"id": "T01", "area": "valid_input", "input": "Synthetic run with 2 cases: one exact ok and one oom, nullable/absent metrics", "expected": "validate exits 0; correct case count/hash/source; creates no files"},
+    {"id": "T02", "area": "json_parser", "input": "Malformed JSON, UTF-8 BOM, invalid UTF-8; duplicate root and nested object keys", "expected": "Each exits 2 E_JSON before output directory creation"},
+    {"id": "T03", "area": "schema", "input": "Unsupported version; true/1.0 version; missing required key; unknown root/case/metric key; whitespace-only required text", "expected": "Each exits 2 E_SCHEMA with useful location"},
+    {"id": "T04", "area": "case_identity", "input": "Empty cases; duplicate case_id; invalid ID including trailing newline", "expected": "Empty/invalid ID E_SCHEMA; duplicate E_DUPLICATE_CASE; exit 2"},
+    {"id": "T05", "area": "numeric_validation", "input": "For each metric: true, false, numeric string, negative, NaN, Infinity, -Infinity; finite decimal 1e400", "expected": "Bools/strings/negative E_SCHEMA; non-JSON constants E_JSON; 1e400 E_LIMIT without float overflow; report numbers always finite"},
+    {"id": "T06", "area": "fixed_units", "input": "Replace ttft_ms with ttft_s, peak_rss_mib with rss_mb, or add units/accuracy aggregate field", "expected": "Exit 2 E_SCHEMA; no unit conversion or pre-aggregated score ingestion"},
+    {"id": "T07", "area": "metric_boundaries", "input": "ttft_ms=0, peak_rss_mib=0, decode_tokens_per_s=0; separately positive decimal TPS", "expected": "Zero TTFT/RSS accepted; zero TPS rejected; positive TPS accepted"},
+    {"id": "T08", "area": "status_actual", "input": "ok with actual null and expected null; ok without actual; error/oom with actual", "expected": "First exact match true; remaining variants exit 2 E_SCHEMA"},
+    {"id": "T09", "area": "suite_compatibility", "input": "Change each suite field independently, schema version, or repeat run_id", "expected": "Exit 2 E_INCOMPATIBLE after valid individual inputs; unsupported version rejected earlier as E_SCHEMA"},
+    {"id": "T10", "area": "case_alignment", "input": "Reorder same case IDs; separately add/remove a case", "expected": "Reorder yields same sorted comparison; differing case sets exit 2 E_INCOMPATIBLE"},
+    {"id": "T11", "area": "expected_compatibility", "input": "Change one expected value; separately reorder its object keys", "expected": "Changed value E_INCOMPATIBLE; object key reorder compatible"},
+    {"id": "T12", "area": "exact_json", "input": "Object key reorder, array reorder, string case/whitespace/Unicode-normalization difference, bool true vs number 1, nested null", "expected": "Only object key reorder and identical null match; all stated content/type changes mismatch"},
+    {"id": "T13", "area": "exact_numbers", "input": "expected 1 vs actual 1.0; expected 1.0000000000000001 vs actual 1; distinct integers above 2^53", "expected": "First matches; latter pairs mismatch without binary-float loss"},
+    {"id": "T14", "area": "accuracy_denominator", "input": "4 shared cases: baseline exact ok, wrong ok, error, oom; candidate has 3 exact ok and 1 oom", "expected": "baseline 1/4=0.25, candidate 3/4=0.75, delta_rate 0.5; status totals each equal 4"},
+    {"id": "T15", "area": "paired_metrics", "input": "Case a both ok TTFT 100->80; b both ok 1000->null; c baseline oom TTFT 10, candidate ok 30", "expected": "TTFT paired_count=1, means=100/80, delta=-20, excluded=[b,c]; b/c never contaminate means"},
+    {"id": "T16", "area": "missing_metrics", "input": "All metrics absent/null on both sides; separately one-sided values", "expected": "Every relevant pair count 0; means/delta null; no zero-fill/division error; excluded list complete"},
+    {"id": "T17", "area": "metric_direction", "input": "Both ok: TTFT 100->80, TPS 20->25, RSS 200->250", "expected": "Deltas -20,+5,+50; no single overall pass/fail or threshold verdict"},
+    {"id": "T18", "area": "rounding", "input": "TTFT 0->0.0000005 and reverse; rate 2/3; paired means with repeating decimals and maximum accepted magnitudes", "expected": "Half-up deltas +0.000001/-0.000001; rate=0.666667; exact rational arithmetic and legal numeric JSON output with no float loss"},
+    {"id": "T19", "area": "provenance", "input": "Synthetic/imported mixed inputs; source claims include airgap, NPU and measured strings", "expected": "contains_synthetic true; both kinds visible; verification unverified everywhere; claims shown as unverified text"},
+    {"id": "T20", "area": "metadata", "input": "Different device/model/runtime labels and revisions with compatible suite/cases", "expected": "Compare allowed; all changed leaf fields listed and experimental comparability caveat visible"},
+    {"id": "T21", "area": "html_injection", "input": "Metadata/claims contain script tags, </style>, quotes, ampersands, image onerror markup and javascript URLs", "expected": "Payloads displayed as escaped text only; no executable/event-handler nodes or navigable injected links"},
+    {"id": "T22", "area": "offline_html", "input": "Generated HTML opened locally with browser network observation and DOM inspection", "expected": "No scripts/external resources/network requests; CSP present; tables readable; null shown as unavailable"},
+    {"id": "T23", "area": "output_no_overwrite", "input": "Output path is existing empty directory, existing report directory, input file path or existing file", "expected": "Exit 2 E_OUTPUT_EXISTS; hashes of all pre-existing files unchanged"},
+    {"id": "T24", "area": "read_only_evidence", "input": "Hash both original files before and after successful CLI comparison in a fresh output directory", "expected": "Pre/post hashes match each other and report inputs hashes; only the two named reports created"},
+    {"id": "T25", "area": "io_failures", "input": "Missing/unreadable input, missing output parent, and induced failure on second exclusive report write", "expected": "Exit 1 E_IO; no successful stdout; pre-existing data unchanged; partial new outputs explicitly reported and never deleted/overwritten"},
+    {"id": "T26", "area": "determinism", "input": "Same input paths/bytes compared into two different new output directories", "expected": "report.json and report.html contents byte-identical; stdout paths may differ"},
+    {"id": "T27", "area": "cli_errors", "input": "Unknown command, missing positional arguments, missing --out", "expected": "Exit 2 E_ARGUMENT; structured stderr; no output files"},
+    {"id": "T28", "area": "scope", "input": "Review source/dependency list, README and example filenames/source labels", "expected": "Python3.11+ stdlib only; examples explicitly synthetic; no service, model runner, ADB/MCP, collector, network operation, configurable threshold or unsupported benchmark claim"},
+    {"id": "T29", "area": "input_size_and_count", "input": "Valid JSON padded to exactly 16777216 bytes and +1 byte; 10000 and 10001 cases", "expected": "At-limit size/count accepted; exceeded size/count E_LIMIT before output creation; reader bounded to limit+1 bytes"},
+    {"id": "T30", "area": "depth", "input": "Valid JSON at container depths 32 and 33, brackets/quotes/backslashes inside string values, very deep malformed input", "expected": "Depth32 accepted; depth33/deeper E_LIMIT before parser; string contents do not affect depth; no RecursionError escape"},
+    {"id": "T31", "area": "number_profile", "input": "Boundary +/-1e18, 1e-18 and tuple exponent+18; numeric tokens of 64/65 chars, coefficient37/38 digits; exponent-19/+19; abs>1e18", "expected": "Each inclusive boundary accepted when all other bounds hold; any violated bound gives E_LIMIT even where limits overlap; no exponent expansion, truncation or rounding"},
+    {"id": "T32", "area": "decimal_serialization", "input": "Smallest accepted metric 1e-18, largest1e18, numeric-looking user strings, quotes and marker-like metadata", "expected": "Original per-case metric values write as exact JSON numbers; rounded summaries valid; all user strings stay strings; no marker replacement or float; reparse output with Decimal and verify"}
+  ],
+  "completion_evidence_required": [
+    "Actual unittest execution results covering T01-T21 and T23-T32 with failure-path assertions; no merely static claim of passing.",
+    "Actual validate and compare CLI stdout/stderr/exit codes for synthetic examples and representative invalid inputs.",
+    "Human/browser inspection record for T22 and injection DOM checks; no external service required.",
+    "Original input pre/post SHA-256 evidence and output artifact SHA-256 manifest, stored outside original inputs.",
+    "README records input semantics, commands, null/denominator/paired-set rules, source limitations and what remains unimplemented."
+  ],
+  "not_done_by_this_design_delivery": ["Repository creation", "Remote creation", "Implementation", "Runtime tests", "HTML product preview", "Real-device or model execution", "Performance measurement", "User approval"]
+}
