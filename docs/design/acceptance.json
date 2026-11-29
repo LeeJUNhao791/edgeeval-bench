@@ -1,8 +1,8 @@
 {
   "document_version": 1,
   "project": "EdgeEval-Bench",
-  "status": "draft_pending_user_confirmation",
-  "implementation_performed": false,
+  "status": "authorized_implementation_baseline",
+  "implementation_performed": true,
   "recommended_approach": "fixed_json_v1_python311_stdlib_cli",
   "input_profile": {
     "max_file_bytes": 16777216,
@@ -187,5 +187,5 @@
     "Original input pre/post SHA-256 evidence and output artifact SHA-256 manifest, stored outside original inputs.",
     "README records input semantics, commands, null/denominator/paired-set rules, source limitations and what remains unimplemented."
   ],
-  "not_done_by_this_design_delivery": ["Repository creation", "Remote creation", "Implementation", "Runtime tests", "HTML product preview", "Real-device or model execution", "Performance measurement", "User approval"]
+  "not_done_by_this_design_delivery": ["This field describes the original design-only delivery, before the separately authorized implementation.", "Real-device or model execution", "Performance measurement"]
 }

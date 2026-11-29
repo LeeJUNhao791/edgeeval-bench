@@ -1,9 +1,60 @@
 # EdgeEval-Bench
 
-An offline importer and comparison tool for saved evaluation results. The first MVP is in development on a separate branch; no device or model collection has been implemented.
+离线导入固定 JSON 评测结果，校验并按用例对比，生成静态 JSON + HTML 报告。
+An offline validator and case-by-case comparison tool for saved evaluation results.
 
-The planned scope is fixed JSON validation, paired case comparison, and a static JSON/HTML report using Python 3.11+ and the standard library. Synthetic examples and all imported hardware/network claims remain explicitly unverified.
+**所有数据及来源声明均为 unverified。示例是 synthetic 合成数据，不代表真实设备或模型性能。**
+**All imported data and source claims remain unverified. Examples are synthetic.**
 
-No ADB, model execution, NPU detection, offline-state verification, or performance certification is included.
+## Quick start / 快速运行
 
-See [the MVP design](docs/design/offline-mvp.md) and [the acceptance contract](docs/design/acceptance.json). The repository is MIT licensed.
+Requires Python 3.11+; runtime and tests use only the standard library. No installation or network access is needed. Run from the repository root:
+
+```sh
+python -m edgeeval validate examples/baseline.json
+python -m edgeeval compare examples/baseline.json examples/candidate.json --out demo-comparison
+python -m unittest discover -s tests -v
+```
+
+`validate` prints JSON without creating files. `compare` creates exactly `report.json` and `report.html` in the new directory. Open `demo-comparison/report.html` directly in your browser; it contains no scripts or external resources. The example produces baseline 1/4 vs candidate 3/4 exact matches, and one TTFT pair of 100 → 80 ms.
+
+目标目录必须不存在（空目录也拒绝），父目录必须已存在。重跑时换一个新目录。工具只读输入，不覆盖或删除已有文件；写入失败可能保留部分新产物，错误会说明，重试也须选择新目录。
+
+The output target must not already exist, and its parent must exist. Choose a new target for each run. Inputs are read-only; previous files are never overwritten or removed. A failed write may leave partial new output, reported in the error; use a fresh directory to retry.
+
+## Input v1 / 输入约定
+
+Copy [baseline.json](examples/baseline.json) and [candidate.json](examples/candidate.json) as a starting point. The complete field schema, bounds, invariants and acceptance cases are in [the contract](docs/design/acceptance.json); [the design](docs/design/offline-mvp.md) explains the rules.
+
+Each run supplies `schema_version: 1`, a distinct `run_id`, `suite`, self-reported `device`/`model`/`runtime`, `source`, and nonempty `cases`. `source.kind` is `synthetic` or `imported`; claims such as “NPU”, “airgap” or “measured” are plain unverified text. `protocol_id` identifies the source's measurement convention; the tool does not verify that convention.
+
+- Comparison requires identical suite ID/revision/protocol, case ID sets and per-case `expected` JSON. Case order is ignored. Changed device/model/runtime metadata is allowed and listed, with an experimental-comparability caveat.
+- Every case has unique `case_id`, self-reported `status` (`ok`/`error`/`oom`), `expected`, and `metrics`. Only `ok` requires `actual`; JSON `null` is an actual value. Error/oom must omit `actual`.
+- Exact JSON matching ignores object key order, preserves array order and exact strings, distinguishes booleans from numbers, and compares decimal numbers exactly (`1` = `1.0`). It performs no semantic or LLM scoring.
+- Accuracy includes **all cases**, including error/oom, in the denominator. Candidate-minus-baseline accuracy is a rate in JSON and percentage points in HTML.
+- Optional metrics: `ttft_ms` ≥ 0, `decode_tokens_per_s` > 0, `peak_rss_mib` ≥ 0 (MiB = 2²⁰ bytes). Unknown fields/units, booleans and numeric strings are rejected. Missing/null stays unavailable, never zero.
+- Each metric uses only cases where **both statuses are ok and both values exist**. The report shows pair count, exclusions, paired means and candidate-minus-baseline difference. No pairs means null means/delta. Summaries use exact rational arithmetic, then round half up to six decimals; original case metrics remain exact JSON numbers.
+
+固定输入限制：UTF-8 无 BOM、严格 JSON；拒绝任意深度重复键和 NaN/Infinity。每文件 ≤ 16 MiB，1–10,000 个用例，容器深度 ≤ 32（根为 1）。每个数字 token ≤ 64 字符、Decimal 系数 ≤ 37 位、tuple exponent 在 [-18,18]、绝对值 ≤ 10¹⁸，所有条件同时满足；`1e-18`/`1e18` 可用，`1e-19`/`1e19` 不可用。超域写法不会被截断、舍入或自动接收。标识符为 1–128 位 ASCII 字母/数字/`._-`，首位字母或数字；其余必填文本不得全为空白。
+
+Reports retain input absolute paths, SHA-256 of the exact byte snapshots parsed, provenance and metadata. Hashes identify processed bytes; they do not authenticate results or prove device execution. Case `expected`/`actual` remain in the original inputs, rather than being copied into reports. Reports are deterministic for identical input paths and bytes.
+
+## Errors / 错误
+
+Success prints JSON to stdout. Failure prints JSON `error.code`, `message`, and `location` to stderr, without success stdout.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Completed, even when comparison results differ |
+| 2 | Arguments, JSON, schema/profile, duplicate case, incompatible runs, or existing output |
+| 1 | Input/output failure; partial new output may remain |
+
+Stable codes: `E_ARGUMENT`, `E_JSON`, `E_SCHEMA`, `E_LIMIT`, `E_DUPLICATE_CASE`, `E_INCOMPATIBLE`, `E_OUTPUT_EXISTS`, `E_IO`.
+
+## Scope / 范围
+
+This MVP validates user-prepared fixed JSON and computes an offline comparison. It does not import arbitrary logs/CSV, collect metrics, execute models, control devices, use ADB/MCP/LLMs, detect NPU use, verify network isolation, certify real performance or experimental comparability, run statistical significance tests, or assign regression thresholds. Source error/oom states are reported by the input, not detected by EdgeEval.
+
+本轮没有真机、模型执行或性能采集验证。CI checks standard-library behavior on Windows and Linux with Python 3.11; local test and browser evidence are recorded separately from device evidence.
+
+MIT licensed; see [LICENSE](LICENSE).
