@@ -49,7 +49,7 @@ class Acceptance(unittest.TestCase):
 
     def cli(self, *args):
         return subprocess.run([sys.executable, "-m", "edgeeval", *map(str, args)],
-                              cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+                              cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
     def invalid(self, value, code="E_SCHEMA", exit_code=2):
         p = self.write("invalid.json", value)
@@ -308,6 +308,20 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(stdout.getvalue(), "")
         self.assertEqual(json.loads(stderr.getvalue())["error"]["code"], "E_IO")
 
+    def test_looping_input_symlink_returns_structured_io_error(self):
+        source = self.path / "input-loop.json"
+        try:
+            source.symlink_to(source)
+        except OSError as exc:
+            self.skipTest(f"Symlink creation unavailable: {exc}")
+        result = self.cli("validate", source)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertNotIn("Traceback", result.stderr)
+        error = json.loads(result.stderr)["error"]
+        self.assertEqual(error["code"], "E_IO")
+        self.assertEqual(error["location"], str(source))
+
     def test_T27_cli_errors(self):
         for args in [[], ["wat"], ["validate"], ["compare", self.base, self.candidate], ["validate", self.base, "--wat"]]:
             result = self.cli(*args)
@@ -355,6 +369,20 @@ class Acceptance(unittest.TestCase):
                     self.write("number.json", raw)
                     self.assertEqual(self.cli("validate", self.path / "number.json").returncode, 0, token)
                 else: self.invalid(raw, "E_LIMIT")
+
+    def test_unrepresentable_decimal_exponents_return_structured_limit_errors(self):
+        for token in ("1e9999999999999999999", "1e-9999999999999999999"):
+            for field in ("expected", "actual", "ttft_ms"):
+                value = case(**{"ttft_ms": "NUM"}) if field == "ttft_ms" else case()
+                if field != "ttft_ms":
+                    value[field] = "NUM"
+                raw = json.dumps(run(cases=[value])).replace('"NUM"', token).encode()
+                with self.subTest(token=token, field=field):
+                    self.invalid(raw, "E_LIMIT")
+        raw = json.dumps(run(cases=[case(ttft_ms="NUM")])).replace('"NUM"', '0.1e19').encode()
+        self.write("tuple-boundary.json", raw)
+        result = self.cli("validate", self.path / "tuple-boundary.json")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_T32_decimal_serialization(self):
         raw = json.dumps(run(cases=[case(ttft_ms="MIN", peak_rss_mib="MAX")])).replace('"MIN"', "1e-18").replace('"MAX"', "1e18").encode()

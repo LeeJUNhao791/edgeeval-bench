@@ -15,7 +15,11 @@ class Parser(argparse.ArgumentParser):
 
 
 def read_run(path):
-    path = Path(path).resolve()
+    original_path = path
+    try:
+        path = Path(path).resolve()
+    except (OSError, RuntimeError) as exc:
+        raise EdgeEvalError("E_IO", str(exc), original_path) from exc
     try:
         with path.open("rb") as handle:
             raw = handle.read(MAX_BYTES + 1)

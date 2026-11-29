@@ -1,7 +1,7 @@
 """Strict bounded JSON v1 validation and exact case comparisons."""
 import json
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 
 MAX_BYTES = 16 * 1024 * 1024
@@ -22,7 +22,10 @@ def reject(code, message, location="$"):
 def _number(token, integer=False):
     if len(token) > 64:
         reject("E_LIMIT", "Number token exceeds 64 characters")
-    value = Decimal(token)
+    try:
+        value = Decimal(token)
+    except InvalidOperation:
+        reject("E_LIMIT", "Number cannot be represented within the Decimal profile")
     digits, exponent = value.as_tuple().digits, value.as_tuple().exponent
     if len(digits) > 37 or not -18 <= exponent <= 18 or value.copy_abs() > 10**18:
         reject("E_LIMIT", "Number exceeds coefficient, exponent or magnitude profile")
