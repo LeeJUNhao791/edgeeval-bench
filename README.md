@@ -22,7 +22,9 @@ python -m unittest discover -s tests -v
 
 The output target must not already exist, and its parent must exist. Choose a new target for each run. Inputs are read-only; previous files are never overwritten or removed. A failed write may leave partial new output, reported in the error; use a fresh directory to retry.
 
-For a local source ZIP, Windows/Linux unpacked quick starts, checksums and private-input preparation, see [source preview / 源码预览](docs/source-preview.md). Runtime needs no installation; source-bundle building and packaging tests additionally use Git. This preview does not publish a release or a package.
+For the [v0.1.0-preview.1 source prerelease](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.1), download `edgeeval-bench-source.zip`, `manifest.json` and `SHA256SUMS` together. The ZIP root is `edgeeval-bench/`. See [source preview / 源码预览](docs/source-preview.md) for checksum verification, Windows/Linux quick starts and private-input preparation, and [CHANGELOG.md](CHANGELOG.md) for this preview's scope. Runtime needs no installation; source-bundle building and packaging tests additionally use Git. This is a source preview, not a Python package distribution.
+
+源码预发布包为 `edgeeval-bench-source.zip`，请同时下载对应的 `manifest.json` 和 `SHA256SUMS`，按[源码预览说明](docs/source-preview.md)检查后运行；不通过 PyPI 分发。
 
 ## Input v1 / 输入约定
 

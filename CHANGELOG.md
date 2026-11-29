@@ -1,0 +1,16 @@
+# Changelog
+
+## v0.1.0-preview.1 — 2026-11-29
+
+First source prerelease. This entry documents the existing offline MVP and its source delivery; it adds no model execution, device integration or performance measurement.
+
+- Validate user-prepared fixed JSON v1 and compare compatible baseline/candidate runs by case ID, producing static `report.json` and `report.html`.
+- Enforce the bounded input profile: strict UTF-8 JSON without BOM, no duplicate keys or non-finite numbers, at most 16 MiB per input, 10,000 cases and 32 container levels; numeric tokens, coefficients, exponents and magnitudes must meet the documented limits.
+- Match JSON exactly, ignoring object key order while preserving array order and exact strings; distinguish booleans from numbers and compare decimal numbers exactly. Error/oom cases remain in the accuracy denominator.
+- Keep missing/null metrics unavailable. Metric summaries use only cases with both statuses `ok` and both values present; report paired counts, exclusions and exact rational means/deltas rounded half up to six decimals.
+- Keep all imported data, metadata and source claims `unverified`. Public examples are synthetic; example values do not establish real model/device performance, NPU use or network isolation.
+- Distribute `edgeeval-bench-source.zip` with root `edgeeval-bench/`, plus matching `manifest.json` and `SHA256SUMS`. The builder reads an exact reviewed 40-character commit SHA and an explicit 18-file public allowlist, including this changelog, from immutable Git blobs.
+- Preserve fixed ZIP metadata and source bytes for reproducible bundles. The independent checker verifies checksums, the public file list, ZIP metadata and file contents before extraction. Bundle and report outputs require new directories and refuse overwrites.
+- Keep Windows/Linux acceptance in CI on Python 3.11: source tests, validation and comparison, then checked-source extraction, tests, validation, comparison and overwrite refusal. Runtime and the checker use only the Python standard library; source building and packaging tests additionally require Git.
+
+See [README.md](README.md), [source-preview instructions](docs/source-preview.md) and the [v1 contract](docs/design/acceptance.json) for the exact behavior and limits. This source preview is not a PyPI distribution; it does not import arbitrary logs/CSV, collect measurements, run models, control devices or certify experimental comparability.

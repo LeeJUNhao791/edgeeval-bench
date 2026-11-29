@@ -1,12 +1,42 @@
-# Local source preview / 本地源码预览包
+# Source preview / 源码预览包
 
-This is a source ZIP for local review, not a published release or a Python package to install. Runtime needs Python 3.11+ only: no pip, network, devices or model downloads. Building the ZIP additionally needs Git; the test suite uses Git for isolated packaging fixtures.
+This preview distributes source as a ZIP, not a Python package to install. Runtime needs Python 3.11+ only: no pip, network, devices or model downloads. Building the ZIP additionally needs Git; the test suite uses Git for isolated packaging fixtures.
 
-这是供本地审阅的源码 ZIP，不是已发布版本。解压运行仅需 Python 3.11+，无需安装 Python 包、联网或连接设备。构建源码包及运行打包测试另需 Git。
+本预发布版本以源码 ZIP 分发，不是需要安装的 Python 包。解压运行仅需 Python 3.11+，无需安装 Python 包、联网或连接设备。构建源码包及运行打包测试另需 Git。
+
+## Download and verify / 下载与检查
+
+Open the [v0.1.0-preview.1 release page](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.1) and save these three matching assets together in a new directory, such as `../downloaded-preview`, outside the source checkout:
+
+- `edgeeval-bench-source.zip`
+- `manifest.json`
+- `SHA256SUMS`
+
+Use the checker from a reviewed source checkout to verify the downloaded bundle before extraction. From that checkout's root, run on Windows PowerShell (`python` may be replaced by `py -3.11`):
+
+```powershell
+python scripts/check_source_bundle.py --bundle-dir ../downloaded-preview --output-dir ../source-unpacked
+```
+
+On Linux, use:
+
+```sh
+python3 scripts/check_source_bundle.py --bundle-dir ../downloaded-preview --output-dir ../source-unpacked
+```
+
+The output directory must not exist and its parent must already exist. The checker needs Python only, not Git. It checks both asset hashes, the manifest, the fixed public file list and ZIP contents, then creates `../source-unpacked/edgeeval-bench/`. The release's automatically generated GitHub source archives are not this three-asset bundle. See [CHANGELOG.md](../CHANGELOG.md) for the preview scope.
+
+在发布页同时下载上述三个对应产物，放在源码工作区外的同一个新目录中；使用已审阅源码中的检查器核对后再解压运行。检查器只需 Python，构建和完整打包测试才另需 Git。校验摘要只能识别字节，不能认证发布者身份或测量真实性。
 
 ## Use an unpacked ZIP / 解压后运行
 
-Unpack `edgeeval-bench-source.zip` and enter `edgeeval-bench`. Windows PowerShell (`python` may be replaced by `py -3.11`):
+Enter the verified `../source-unpacked/edgeeval-bench` root. Windows PowerShell:
+
+```powershell
+cd ../source-unpacked/edgeeval-bench
+```
+
+Then run:
 
 ```powershell
 python -m edgeeval validate examples/baseline.json
@@ -37,13 +67,13 @@ python scripts/check_source_bundle.py --bundle-dir ../source-preview --output-di
 
 在 Git 工作区根目录运行，先将示例 SHA 换成实际审查过的完整提交 SHA。两个输出目标都必须是新目录，父目录须已存在。构建目录必须位于源码工作区之外；检查器的输出不能与包目录重叠。失败后可能留下部分新产物，不会删除或覆盖旧文件，重试须换新目录。
 
-The builder reads an explicit 17-file public allowlist from immutable Git blobs. Extra tracked files, untracked files, working-tree edits, `.git`, local reports and history are excluded. Missing allowlisted paths, symlinks and submodules are rejected. Git LF source bytes are intentional even on Windows with CRLF checkout conversion. ZIP entries have the root `edgeeval-bench/`, sorted names, a fixed 1980 timestamp, regular-file mode 0644 and no compression. Executable Git files are also shipped as 0644; invoke scripts with Python.
+The builder reads an explicit 18-file public allowlist from immutable Git blobs. Extra tracked files, untracked files, working-tree edits, `.git`, local reports and history are excluded. Missing allowlisted paths, symlinks and submodules are rejected. Git LF source bytes are intentional even on Windows with CRLF checkout conversion. ZIP entries have the root `edgeeval-bench/`, sorted names, a fixed 1980 timestamp, regular-file mode 0644 and no compression. Executable Git files are also shipped as 0644; invoke scripts with Python.
 
-构建器只读取指定提交中明确列出的 17 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
+构建器只读取指定提交中明确列出的 18 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
 
 The new bundle directory contains exactly:
 
-- `edgeeval-bench-source.zip`: tracked public source, tests, license, design and synthetic examples.
+- `edgeeval-bench-source.zip`: tracked public source, tests, license, changelog, design and synthetic examples.
 - `manifest.json`: commit/tree IDs, relative source paths, Git blob IDs, byte lengths, per-file SHA-256 and ZIP SHA-256.
 - `SHA256SUMS`: SHA-256 of the ZIP and manifest.
 
