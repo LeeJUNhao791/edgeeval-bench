@@ -8,7 +8,7 @@ An offline validator and case-by-case comparison tool for saved evaluation resul
 
 ## Quick start / 快速运行
 
-Requires Python 3.11+; runtime and tests use only the standard library. No installation or network access is needed. Run from the repository root:
+Requires Python 3.11+; runtime uses only the standard library, with no installation or network access. The full test suite additionally requires Git for source-packaging fixtures. Run from the repository root:
 
 ```sh
 python -m edgeeval validate examples/baseline.json
@@ -21,6 +21,8 @@ python -m unittest discover -s tests -v
 目标目录必须不存在（空目录也拒绝），父目录必须已存在。重跑时换一个新目录。工具只读输入，不覆盖或删除已有文件；写入失败可能保留部分新产物，错误会说明，重试也须选择新目录。
 
 The output target must not already exist, and its parent must exist. Choose a new target for each run. Inputs are read-only; previous files are never overwritten or removed. A failed write may leave partial new output, reported in the error; use a fresh directory to retry.
+
+For a local source ZIP, Windows/Linux unpacked quick starts, checksums and private-input preparation, see [source preview / 源码预览](docs/source-preview.md). Runtime needs no installation; source-bundle building and packaging tests additionally use Git. This preview does not publish a release or a package.
 
 ## Input v1 / 输入约定
 

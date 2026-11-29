@@ -16,3 +16,14 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python -m edgeeval validate examples/baseline.json
       - run: python -m edgeeval compare examples/baseline.json examples/candidate.json --out comparison
+      - run: python scripts/build_source.py --ref ${{ github.sha }} --output-dir ../source-preview
+      - run: python scripts/check_source_bundle.py --bundle-dir ../source-preview --output-dir ../source-unpacked
+      - run: python -m unittest discover -s tests -v
+        working-directory: ../source-unpacked/edgeeval-bench
+      - run: python -m edgeeval validate examples/baseline.json
+        working-directory: ../source-unpacked/edgeeval-bench
+      - run: python -m edgeeval compare examples/baseline.json examples/candidate.json --out comparison
+        working-directory: ../source-unpacked/edgeeval-bench
+      - run: >-
+          python -c "import json, subprocess, sys; r = subprocess.run([sys.executable, '-m', 'edgeeval', 'compare', 'examples/baseline.json', 'examples/candidate.json', '--out', 'comparison'], capture_output=True, text=True); assert r.returncode == 2 and not r.stdout and json.loads(r.stderr)['error']['code'] == 'E_OUTPUT_EXISTS', r"
+        working-directory: ../source-unpacked/edgeeval-bench
