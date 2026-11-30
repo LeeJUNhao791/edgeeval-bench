@@ -6,16 +6,17 @@ This preview distributes source as a ZIP, not a Python package to install. Runti
 
 ## Download and verify / 下载与检查
 
-Open the [v0.1.0-preview.1 release page](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.1) and save these three matching assets together in a new directory, such as `../downloaded-preview`, outside the source checkout:
+Open the [v0.1.0-preview.2 release page](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.2) and save these three matching assets together in a new directory, such as `../downloaded-preview`, outside the source checkout:
 
 - `edgeeval-bench-source.zip`
 - `manifest.json`
 - `SHA256SUMS`
 
-The published release has **18 public files** and predates `gate`. Use the checker from its reviewed `v0.1.0-preview.1` tag to verify these assets. The current development checker expects **20 files** and deliberately rejects the old bundle. From a Git checkout, select the old checker in a separate directory; this does not change the current source:
+Preview.2 has **21 public files**, including `gate` and the manual download-acceptance workflow. Use its reviewed `v0.1.0-preview.2` checker for these assets. From a Git checkout, select that tag in a separate directory; this does not change the current source:
 
 ```sh
-git worktree add --detach ../edgeeval-preview-checker v0.1.0-preview.1
+git fetch origin tag v0.1.0-preview.2
+git worktree add --detach ../edgeeval-preview-checker v0.1.0-preview.2
 ```
 
 On Windows PowerShell (`python` may be replaced by `py -3.11`):
@@ -32,7 +33,11 @@ python3 ../edgeeval-preview-checker/scripts/check_source_bundle.py --bundle-dir 
 
 The output directory must not exist and its parent must already exist. The checker needs Python only, not Git. It checks both asset hashes, the manifest, the fixed public file list and ZIP contents, then creates `../source-unpacked/edgeeval-bench/`. The release's automatically generated GitHub source archives are not this three-asset bundle. See [CHANGELOG.md](../CHANGELOG.md) for the preview scope.
 
-在发布页同时下载上述三个对应产物，放在源码工作区外的同一个新目录中；使用该发布标签中的 18 文件检查器核对后再解压运行。当前开发版检查器要求 20 文件，不能用于旧发布包。检查器只需 Python，选择标签、构建和完整打包测试才另需 Git。校验摘要只能识别字节，不能认证发布者身份或测量真实性。
+在发布页同时下载上述三个对应产物，放在源码工作区外的同一个新目录中；使用 preview.2 标签中的 21 文件检查器核对后再解压运行。检查器只需 Python，选择标签、构建和完整打包测试才另需 Git。校验摘要只能识别字节，不能认证发布者身份或测量真实性。
+
+The unchanged [v0.1.0-preview.1 release](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.1) has **18 files** and no `gate`. For that older download, fetch its tag and use `git worktree add --detach ../edgeeval-preview1-checker v0.1.0-preview.1`, then run `../edgeeval-preview1-checker/scripts/check_source_bundle.py` with fresh bundle/output directories as above. The preview.2 checker deliberately rejects that old bundle; the old checker rejects preview.2. Do not mix assets or checkers between releases.
+
+旧 preview.1 的 18 文件发布包保持不变，须使用其自己标签中的检查器；不能与 preview.2 的产物或 21 文件检查器混用。
 
 ## Use an unpacked ZIP / 解压后运行
 
@@ -47,6 +52,7 @@ Then run:
 ```powershell
 python -m edgeeval validate examples/baseline.json
 python -m edgeeval compare examples/baseline.json examples/candidate.json --out demo-comparison
+python -m edgeeval gate examples/baseline.json examples/candidate.json --out demo-gate --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
 python -m unittest discover -s tests -v
 ```
 
@@ -55,6 +61,7 @@ Linux, from the same unpacked root:
 ```sh
 python3 -m edgeeval validate examples/baseline.json
 python3 -m edgeeval compare examples/baseline.json examples/candidate.json --out demo-comparison
+python3 -m edgeeval gate examples/baseline.json examples/candidate.json --out demo-gate --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
 python3 -m unittest discover -s tests -v
 ```
 
@@ -62,7 +69,7 @@ Open `demo-comparison/report.html` locally. The four synthetic cases show baseli
 
 本地打开 `demo-comparison/report.html`。四个合成用例仅用于演示：精确匹配从 1/4 变为 3/4，TTFT 仅一对可比较数据，从 100 变为 80 ms。这些数字均未验证，不代表真机性能。输出目录必须不存在，重跑请换新名字。
 
-## Current development: build and check / 当前开发版构建与检查
+## Build and check an exact commit / 按精确提交构建与检查
 
 Run from a Git checkout. Replace the SHA below with the exact reviewed **40-character lowercase commit SHA**. A branch, tag, short SHA or dirty working-tree snapshot is not accepted as a source selection.
 
@@ -73,9 +80,9 @@ python scripts/check_source_bundle.py --bundle-dir ../source-preview --output-di
 
 在 Git 工作区根目录运行，先将示例 SHA 换成实际审查过的完整提交 SHA。两个输出目标都必须是新目录，父目录须已存在。构建目录必须位于源码工作区之外；检查器的输出不能与包目录重叠。失败后可能留下部分新产物，不会删除或覆盖旧文件，重试须换新目录。
 
-The current development builder reads an explicit **20-file** public allowlist from immutable Git blobs, including `edgeeval/gate.py` and `tests/test_gate.py`. Its matching current checker expects that same list. This does not rebuild, modify or replace the published 18-file preview. Extra tracked files, untracked files, working-tree edits, `.git`, local reports and history are excluded. Missing allowlisted paths, symlinks and submodules are rejected. Git LF source bytes are intentional even on Windows with CRLF checkout conversion. ZIP entries have the root `edgeeval-bench/`, sorted names, a fixed 1980 timestamp, regular-file mode 0644 and no compression. Executable Git files are also shipped as 0644; invoke scripts with Python.
+The preview.2 builder reads an explicit **21-file** public allowlist from immutable Git blobs, including `edgeeval/gate.py`, `tests/test_gate.py` and `.github/workflows/release-download.yml`. Its matching checker expects that same list. This does not rebuild, modify or replace the published 18-file preview. Extra tracked files, untracked files, working-tree edits, `.git`, local reports and history are excluded. Missing allowlisted paths, symlinks and submodules are rejected. Git LF source bytes are intentional even on Windows with CRLF checkout conversion. ZIP entries have the root `edgeeval-bench/`, sorted names, a fixed 1980 timestamp, regular-file mode 0644 and no compression. Executable Git files are also shipped as 0644; invoke scripts with Python.
 
-当前开发版构建器只读取指定提交中明确列出的 20 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。旧版 18 文件发布包不变。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
+preview.2 构建器只读取指定提交中明确列出的 21 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。旧版 18 文件发布包不变。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
 
 The new bundle directory contains exactly:
 
@@ -85,7 +92,7 @@ The new bundle directory contains exactly:
 
 The checker independently verifies both checksums, the fixed public file list, ZIP metadata and per-file content before creating its extraction directory. Current CI runs validation, comparison, a direct gate command, overwrite refusal and all tests **from the checkout and extracted source** on Windows and Linux. Gate tests assert pass/regression/insufficient-data outcomes and error precedence; expected exits 3/4 are checked, not ignored. Checksums identify bytes; they do not authenticate a publisher, verify measurements or establish a security guarantee for third-party downloads.
 
-From the verified **current development** extracted root, this synthetic example passes with RSS exactly at the supplied 50 MiB limit:
+From the verified **preview.2** extracted root, this synthetic example passes with RSS exactly at the supplied 50 MiB limit:
 
 ```sh
 python -m edgeeval gate examples/baseline.json examples/candidate.json --out demo-gate --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
@@ -94,6 +101,14 @@ python -m edgeeval gate examples/baseline.json examples/candidate.json --out dem
 Use `python3` on Linux if needed. This command is absent from the old release. For threshold units, minimum pairs and exits 0/3/4, see [the gate contract](../README.md#opt-in-regression-gate--自选回归门禁).
 
 检查器先验证摘要、固定文件清单及内容，再解压；CI 随后在解压目录运行真实命令与测试。摘要只能核对字节，不证明发布者身份或设备测量结果。包清单不包含本机绝对路径；运行比较生成的报告仍按现有约定记录输入绝对路径，因此本地报告应另行审阅后再分享。
+
+## Verify public release downloads / 验收公开下载
+
+After preview.2 is published, run the manual **Preview.2 public download acceptance** workflow from `main`. Supply `reviewed_ref` as the exact reviewed 40-character commit SHA and `archive_sha256` from its independently checked local ZIP build, rather than copying a hash from the downloaded manifest. The workflow checks out that exact commit for its checker, downloads only the three fixed preview.2 public HTTPS URLs without an authentication header, checks the trusted ZIP hash and manifest commit/tree, and runs the matching 21-file checker before extraction.
+
+On both Windows and Linux it then runs all **54 tests from the downloaded source**, validates and compares the synthetic examples, checks gate exits **0 / 3 / 4** and exact rule details (limits 0 pp / 0 ms / 50 MiB; RSS 49 MiB regression; TTFT minimum two pairs insufficient), and asserts overwrite refusals exit **2** with unchanged reports and inputs. JSON/HTML must retain synthetic/unverified provenance. Each workflow run is acceptance evidence for the bytes actually downloaded in that run; checkout CI or a local bundle check alone does not establish public-download success.
+
+发布后再手动运行此工作流；输入独立复核过的完整提交 SHA 和本地 ZIP 摘要。两平台验收实际下载内容；工作流尚未执行时，不能把配置本身称为已完成下载验证。它仍只验证合成示例和离线规则，不代表真机或模型性能。
 
 ## Prepare private input / 私有数据导入
 

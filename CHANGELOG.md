@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased — 2026-11-30
+## v0.1.0-preview.2 — 2026-11-30
 
 - Add opt-in `gate` with explicit accuracy-drop (percentage points), TTFT-increase (ms) and RSS-increase (MiB) limits, exact decisions before display rounding, and minimum performance-pair counts. No default thresholds or TPS rule.
 - Write JSON/HTML gate status and rule details; return 0 for pass, 3 for regression, 4 for insufficient data only after both reports are written. Existing input/output errors retain exits 1/2 and comparison/validation behavior is unchanged.
-- Include the gate runtime and CLI tests in the current 20-file source allowlists. Check checkout and unpacked-source gate behavior on Windows/Linux. The published `v0.1.0-preview.1` remains an unchanged 18-file bundle; verify that release using its tagged checker, not the current development checker.
+- Include the gate runtime, CLI tests and manual public-download acceptance workflow in matching 21-file source allowlists. Check checkout and unpacked-source gate behavior on Windows/Linux. The published `v0.1.0-preview.1` remains an unchanged 18-file bundle; verify that release using its tagged checker, not the preview.2 checker.
+- Add manual Windows/Linux acceptance of the fixed public preview.2 asset URLs. Require a reviewed full commit SHA and independently supplied ZIP SHA-256, verify commit/tree and matching bundle checks before extraction, then run all 54 tests and assert validation/comparison, gate exits 0/3/4, collision exit 2 and synthetic/unverified provenance. This workflow records actual downloads only when run after publication; its presence is not evidence of a completed release download.
 
 ## v0.1.0-preview.1 — 2026-11-29
 
