@@ -59,6 +59,16 @@ def render_html(report):
                 "<div class='warning'><strong>unverified · 来源声明未经核验</strong><br>离线导入，来源声明未经核验；未验证设备、模型、断网、NPU 或真实性能。</div>"]
     if report["provenance"]["contains_synthetic"]:
         sections.append("<div class='synthetic'><strong>含合成输入 · SYNTHETIC INPUT</strong><br>示例数据仅用于说明计算，不代表真实设备或模型表现。</div>")
+    if "gate" in report:
+        gate = report["gate"]
+        sections.append("<h2>回归门禁 / Regression gate</h2><p>" + _text(gate["status"]) +
+                        "</p><p>用户明确指定阈值；精确分数判定后才将观察值四舍五入至 6 位小数，显示相等仍可能超限。" +
+                        "Accuracy drop = baseline − candidate (pp); TTFT/RSS increase = candidate − baseline. " +
+                        "Insufficient pairs do not pass or establish regression.</p>")
+        rows = [[_text(name), _number(rule["limit"]), _number(rule["observed"]),
+                 _number(rule.get("paired_count")), _number(rule.get("min_paired_cases")), _text(rule["status"])]
+                for name, rule in gate["rules"].items()]
+        sections.append(_table(["Rule (pp / ms / MiB)", "Maximum", "Observed (rounded)", "Pairs", "Minimum pairs", "Status"], rows))
     sections.append("<h2>输入与来源 / Inputs &amp; provenance</h2>")
     for side in ("baseline", "candidate"):
         item = inputs[side]

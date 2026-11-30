@@ -13,6 +13,7 @@ Requires Python 3.11+; runtime uses only the standard library, with no installat
 ```sh
 python -m edgeeval validate examples/baseline.json
 python -m edgeeval compare examples/baseline.json examples/candidate.json --out demo-comparison
+python -m edgeeval gate examples/baseline.json examples/candidate.json --out demo-gate --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
 python -m unittest discover -s tests -v
 ```
 
@@ -43,13 +44,31 @@ Each run supplies `schema_version: 1`, a distinct `run_id`, `suite`, self-report
 
 Reports retain input absolute paths, SHA-256 of the exact byte snapshots parsed, provenance and metadata. Hashes identify processed bytes; they do not authenticate results or prove device execution. Case `expected`/`actual` remain in the original inputs, rather than being copied into reports. Reports are deterministic for identical input paths and bytes.
 
+## Opt-in regression gate / 自选回归门禁
+
+`gate BASELINE CANDIDATE --out NEW_DIR` uses the same compatible inputs and create-only reports as `compare`, with **at least one explicit limit**. There are no default limits:
+
+| Flag | Maximum allowed regression | Accepted range |
+|---|---|---|
+| `--max-accuracy-drop-pp` | Baseline minus candidate exact-match accuracy, in percentage points | 0–100 |
+| `--max-ttft-increase-ms` | Candidate minus baseline paired mean TTFT, in ms | 0–10¹⁸ |
+| `--max-rss-increase-mib` | Candidate minus baseline paired mean peak RSS, in MiB | 0–10¹⁸ |
+
+Limits use finite JSON-number syntax and the same bounded numeric profile as inputs. Equality passes. Decisions use exact fractions from counts and original case metrics **before** six-decimal display rounding; a displayed observation equal to its limit may therefore still be a regression. Improvements pass even with a zero limit. Accuracy uses every case, including error/oom. Each performance rule uses only same-case pairs with both statuses `ok` and both metric values available; missing/null values remain unavailable. No TPS rule is provided.
+
+`--min-paired-cases N` requires an integer from 1–10,000 (default 1) and is allowed only with a performance limit. Each performance rule below that count is `insufficient_data`, regardless of its observed delta. Any configured rule with a regression makes the overall result `regression`; otherwise any insufficient rule makes it `insufficient_data`; otherwise it is `pass`.
+
+Both reports gain a `gate` block/section containing overall status and configured rules only. Rule keys are `accuracy_drop_pp`, `ttft_increase_ms`, and `rss_increase_mib`. Each has `limit`, a rounded `observed` value (null if no metric pairs), and `status`; performance rules also include `paired_count` and `min_paired_cases`. The existing comparison/provenance fields remain. Gate stdout adds `gate_status` alongside report paths, after both writes succeed. This is a deterministic rule check on unverified saved data, without statistical or device-performance claims. The published `v0.1.0-preview.1` bundle predates `gate`; use the current development checkout/bundle for this command.
+
 ## Errors / 错误
 
 Success prints JSON to stdout. Failure prints JSON `error.code`, `message`, and `location` to stderr, without success stdout.
 
 | Exit | Meaning |
 |---|---|
-| 0 | Completed, even when comparison results differ |
+| 0 | Validate/compare completed, or gate passed |
+| 3 | Gate regression; both reports written |
+| 4 | Gate insufficient data; both reports written |
 | 2 | Arguments, JSON, schema/profile, duplicate case, incompatible runs, or existing output |
 | 1 | Input/output failure; partial new output may remain |
 
@@ -57,7 +76,7 @@ Stable codes: `E_ARGUMENT`, `E_JSON`, `E_SCHEMA`, `E_LIMIT`, `E_DUPLICATE_CASE`,
 
 ## Scope / 范围
 
-This MVP validates user-prepared fixed JSON and computes an offline comparison. It does not import arbitrary logs/CSV, collect metrics, execute models, control devices, use ADB/MCP/LLMs, detect NPU use, verify network isolation, certify real performance or experimental comparability, run statistical significance tests, or assign regression thresholds. Source error/oom states are reported by the input, not detected by EdgeEval.
+This tool validates user-prepared fixed JSON, computes an offline comparison, and optionally checks user-supplied regression limits. It does not import arbitrary logs/CSV, collect metrics, execute models, control devices, use ADB/MCP/LLMs, detect NPU use, verify network isolation, certify real performance or experimental comparability, run statistical significance tests, or choose regression thresholds. Source error/oom states are reported by the input, not detected by EdgeEval. Errors 1/2 take precedence over gate results; a report-write failure produces no gate-success stdout.
 
 本轮没有真机、模型执行或性能采集验证。CI checks standard-library behavior on Windows and Linux with Python 3.11; local test and browser evidence are recorded separately from device evidence.
 

@@ -12,9 +12,9 @@ import zipfile
 SOURCE_PATHS = (
     ".github/workflows/test.yml", ".gitignore", "CHANGELOG.md", "LICENSE", "README.md",
     "docs/design/acceptance.json", "docs/design/offline-mvp.md", "docs/source-preview.md",
-    "edgeeval/__init__.py", "edgeeval/__main__.py", "edgeeval/core.py", "edgeeval/report.py",
+    "edgeeval/__init__.py", "edgeeval/__main__.py", "edgeeval/core.py", "edgeeval/gate.py", "edgeeval/report.py",
     "examples/baseline.json", "examples/candidate.json", "scripts/build_source.py",
-    "scripts/check_source_bundle.py", "tests/test_edgeeval.py", "tests/test_source_bundle.py",
+    "scripts/check_source_bundle.py", "tests/test_edgeeval.py", "tests/test_gate.py", "tests/test_source_bundle.py",
 )
 ARCHIVE = "edgeeval-bench-source.zip"
 

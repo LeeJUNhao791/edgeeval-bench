@@ -86,6 +86,8 @@ device/model/runtime 允许不同，这是比较版本或设备的用途。报�
 
 ## CLI 与文件安全
 
+后续开发补充（2026-11-30）：本文件记录最初 MVP。新增的可选 `gate` 命令、用户明确指定阈值、精确判定与退出码 3/4 以 [README 的门禁约定](../../README.md#opt-in-regression-gate--自选回归门禁) 为准；以下原 MVP 中“不加可配置阈值”的范围描述不包含该后续功能。原 `validate` / `compare` 行为保持不变。
+
 ```text
 python -m edgeeval validate saved-run.json
 python -m edgeeval compare baseline.json candidate.json --out reports/comparison-001
