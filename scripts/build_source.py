@@ -10,7 +10,7 @@ import sys
 import zipfile
 
 SOURCE_PATHS = (
-    ".github/workflows/test.yml", ".gitignore", "CHANGELOG.md", "LICENSE", "README.md",
+    ".github/workflows/release-download.yml", ".github/workflows/test.yml", ".gitignore", "CHANGELOG.md", "LICENSE", "README.md",
     "docs/design/acceptance.json", "docs/design/offline-mvp.md", "docs/source-preview.md",
     "edgeeval/__init__.py", "edgeeval/__main__.py", "edgeeval/core.py", "edgeeval/gate.py", "edgeeval/report.py",
     "examples/baseline.json", "examples/candidate.json", "scripts/build_source.py",
