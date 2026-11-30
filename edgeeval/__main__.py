@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 from .core import EdgeEvalError, MAX_BYTES, compare, parse_snapshot
+from .gate import evaluate_gate, parse_limit, parse_min_pairs
 from .report import build_report, render_html, report_json
 
 
@@ -58,8 +59,21 @@ def main(argv=None):
     comparison.add_argument("baseline")
     comparison.add_argument("candidate")
     comparison.add_argument("--out", required=True)
+    gate = commands.add_parser("gate", help="Compare saved runs against explicit regression limits")
+    gate.add_argument("baseline")
+    gate.add_argument("candidate")
+    gate.add_argument("--out", required=True)
+    gate.add_argument("--max-accuracy-drop-pp", type=lambda token: parse_limit(token, 100))
+    gate.add_argument("--max-ttft-increase-ms", type=lambda token: parse_limit(token, 10**18))
+    gate.add_argument("--max-rss-increase-mib", type=lambda token: parse_limit(token, 10**18))
+    gate.add_argument("--min-paired-cases", type=parse_min_pairs)
     try:
         args = parser.parse_args(argv)
+        if args.command == "gate":
+            if all(limit is None for limit in (args.max_accuracy_drop_pp, args.max_ttft_increase_ms, args.max_rss_increase_mib)):
+                parser.error("gate requires at least one explicit regression limit")
+            if args.min_paired_cases is not None and args.max_ttft_increase_ms is None and args.max_rss_increase_mib is None:
+                parser.error("--min-paired-cases requires a performance limit")
         if args.command == "validate":
             value, info = read_run(args.input)
             result = dict(valid=True, schema_version=1, run_id=value["run_id"], case_count=len(value["cases"]),
@@ -68,10 +82,15 @@ def main(argv=None):
             baseline, binfo = read_run(args.baseline)
             candidate, cinfo = read_run(args.candidate)
             report = build_report(dict(baseline=binfo, candidate=cinfo), compare(baseline, candidate))
+            if args.command == "gate":
+                report["gate"] = evaluate_gate(report, args.max_accuracy_drop_pp, args.max_ttft_increase_ms,
+                                               args.max_rss_increase_mib, args.min_paired_cases or 1)
             json_text, html_text = report_json(report) + "\n", render_html(report)
             result = write_reports(args.out, json_text, html_text)
+            if args.command == "gate":
+                result["gate_status"] = report["gate"]["status"]
         print(json.dumps(result, ensure_ascii=True))
-        return 0
+        return {"pass": 0, "regression": 3, "insufficient_data": 4}[result["gate_status"]] if args.command == "gate" else 0
     except EdgeEvalError as exc:
         print(json.dumps(dict(error=dict(code=exc.code, message=exc.message, location=exc.location)), ensure_ascii=True), file=sys.stderr)
         return 1 if exc.code == "E_IO" else 2

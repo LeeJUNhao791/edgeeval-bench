@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 2026-11-30
+
+- Add opt-in `gate` with explicit accuracy-drop (percentage points), TTFT-increase (ms) and RSS-increase (MiB) limits, exact decisions before display rounding, and minimum performance-pair counts. No default thresholds or TPS rule.
+- Write JSON/HTML gate status and rule details; return 0 for pass, 3 for regression, 4 for insufficient data only after both reports are written. Existing input/output errors retain exits 1/2 and comparison/validation behavior is unchanged.
+- Include the gate runtime and CLI tests in the current 20-file source allowlists. Check checkout and unpacked-source gate behavior on Windows/Linux. The published `v0.1.0-preview.1` remains an unchanged 18-file bundle; verify that release using its tagged checker, not the current development checker.
+
 ## v0.1.0-preview.1 — 2026-11-29
 
 First source prerelease. This entry documents the existing offline MVP and its source delivery; it adds no model execution, device integration or performance measurement.
