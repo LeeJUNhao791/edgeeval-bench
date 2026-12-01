@@ -75,7 +75,7 @@ Open `demo-comparison/report.html` locally. The four synthetic cases show baseli
 
 ## Build and check an exact commit / 按精确提交构建与检查
 
-The current checkout builds an **26-file preview.3 bundle**, including both READMEs, the demo SVG, contribution guide and GitHub contribution templates. Use the builder and checker from the same reviewed commit. This current checker intentionally rejects the published 21-file preview.2 and 18-file preview.1 bundles; use their tagged checkers as described above. No published asset or tagged contract is changed.
+The current checkout builds a **26-file preview.3 bundle**, including both READMEs, the demo SVG, contribution guide and GitHub contribution templates. Use the builder and checker from the same reviewed commit. This current checker intentionally rejects the published 21-file preview.2 and 18-file preview.1 bundles; use their tagged checkers as described above. No published asset or tagged contract is changed.
 
 当前源码构建的是**preview.3 的 26 文件包**，包含中英文 README、示意 SVG、贡献指南和 GitHub 贡献模板。构建器与检查器须来自同一个已审查提交；已发布的 preview.2（21 文件）和 preview.1（18 文件）保持原样，仍须使用各自标签中的检查器。
 
