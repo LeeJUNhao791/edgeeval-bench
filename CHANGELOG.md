@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## v0.1.0-preview.3 — 2026-12-01
 
 - Add bilingual README, contribution templates and clearly synthetic demo illustration. Include their five new paths in the matching 26-file builder/checker/test allowlists.
-- Keep published preview.2 (21 files), preview.1 (18 files), their tagged checkers and the preview.2 download workflow unchanged. Future bundles require the checker from their own reviewed source commit.
+- Keep published preview.2 (21 files), preview.1 (18 files), their tagged checkers and the preview.2 download workflow unchanged. The 26-file preview.3 bundle substitutes its new matching download workflow for the preview.2 workflow path; use the preview.3 tagged checker. No runtime behavior changes.
+- Add separate manual preview.3 public-download acceptance on Windows/Linux: check the independently supplied ZIP hash, exact commit/tree and 26-file contract before extraction, then run 54 tests, validate/compare, gate exits 0/3/4 and collision exit 2. Actual run results remain separate release evidence.
 
 ## v0.1.0-preview.2 — 2026-11-30
 
