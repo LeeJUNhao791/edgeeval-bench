@@ -71,6 +71,10 @@ Open `demo-comparison/report.html` locally. The four synthetic cases show baseli
 
 ## Build and check an exact commit / 按精确提交构建与检查
 
+The current checkout builds an **unreleased 26-file bundle**, including both READMEs, the demo SVG, contribution guide and GitHub contribution templates. Use the builder and checker from the same reviewed commit. This current checker intentionally rejects the published 21-file preview.2 and 18-file preview.1 bundles; use their tagged checkers as described above. No published asset or tagged contract is changed.
+
+当前源码构建的是**尚未发布的 26 文件包**，包含中英文 README、示意 SVG、贡献指南和 GitHub 贡献模板。构建器与检查器须来自同一个已审查提交；已发布的 preview.2（21 文件）和 preview.1（18 文件）保持原样，仍须使用各自标签中的检查器。
+
 Run from a Git checkout. Replace the SHA below with the exact reviewed **40-character lowercase commit SHA**. A branch, tag, short SHA or dirty working-tree snapshot is not accepted as a source selection.
 
 ```sh
@@ -80,9 +84,9 @@ python scripts/check_source_bundle.py --bundle-dir ../source-preview --output-di
 
 在 Git 工作区根目录运行，先将示例 SHA 换成实际审查过的完整提交 SHA。两个输出目标都必须是新目录，父目录须已存在。构建目录必须位于源码工作区之外；检查器的输出不能与包目录重叠。失败后可能留下部分新产物，不会删除或覆盖旧文件，重试须换新目录。
 
-The preview.2 builder reads an explicit **21-file** public allowlist from immutable Git blobs, including `edgeeval/gate.py`, `tests/test_gate.py` and `.github/workflows/release-download.yml`. Its matching checker expects that same list. This does not rebuild, modify or replace the published 18-file preview. Extra tracked files, untracked files, working-tree edits, `.git`, local reports and history are excluded. Missing allowlisted paths, symlinks and submodules are rejected. Git LF source bytes are intentional even on Windows with CRLF checkout conversion. ZIP entries have the root `edgeeval-bench/`, sorted names, a fixed 1980 timestamp, regular-file mode 0644 and no compression. Executable Git files are also shipped as 0644; invoke scripts with Python.
+The current builder reads an explicit **26-file** public allowlist from immutable Git blobs. Its matching checker expects that same list. This does not rebuild, modify or replace either published preview. Extra tracked files, untracked files, working-tree edits, `.git`, local reports and history are excluded. Missing allowlisted paths, symlinks and submodules are rejected. Git LF source bytes are intentional even on Windows with CRLF checkout conversion. ZIP entries have the root `edgeeval-bench/`, sorted names, a fixed 1980 timestamp, regular-file mode 0644 and no compression. Executable Git files are also shipped as 0644; invoke scripts with Python.
 
-preview.2 构建器只读取指定提交中明确列出的 21 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。旧版 18 文件发布包不变。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
+当前构建器只读取指定提交中明确列出的 26 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。已发布的 21 文件和 18 文件包均不变。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
 
 The new bundle directory contains exactly:
 
@@ -98,7 +102,7 @@ From the verified **preview.2** extracted root, this synthetic example passes wi
 python -m edgeeval gate examples/baseline.json examples/candidate.json --out demo-gate --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
 ```
 
-Use `python3` on Linux if needed. This command is absent from the old release. For threshold units, minimum pairs and exits 0/3/4, see [the gate contract](../README.md#opt-in-regression-gate--自选回归门禁).
+Use `python3` on Linux if needed. This command is absent from the old release. For threshold units, minimum pairs and exits 0/3/4, see [the gate contract](../README.md#opt-in-regression-gate).
 
 检查器先验证摘要、固定文件清单及内容，再解压；CI 随后在解压目录运行真实命令与测试。摘要只能核对字节，不证明发布者身份或设备测量结果。包清单不包含本机绝对路径；运行比较生成的报告仍按现有约定记录输入绝对路径，因此本地报告应另行审阅后再分享。
 

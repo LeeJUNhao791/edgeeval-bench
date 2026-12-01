@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" role="img" aria-labelledby="title desc">
+  <title id="title">EdgeEval-Bench Offline Validate, Compare, and Gate Pipeline (Synthetic Illustration)</title>
+  <desc id="desc">Zero-dependency Python 3.11+ standard-library pipeline validating fixed JSON v1 runs, comparing baseline vs candidate into static report.json and report.html, and checking opt-in regression gate limits with exit codes 0, 3, and 4.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+  </defs>
+
+  <rect width="960" height="470" rx="14" fill="#0f172a"/>
+  <rect x="16" y="16" width="928" height="438" rx="10" fill="#111827" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <rect x="16" y="16" width="928" height="70" rx="10" fill="#1e293b"/>
+  <rect x="16" y="70" width="928" height="16" fill="#1e293b"/>
+  <text x="38" y="47" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" fill="#f8fafc">EdgeEval-Bench</text>
+  <text x="218" y="47" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" fill="#94a3b8">validate -&gt; compare -&gt; gate (offline JSON v1)</text>
+  <text x="38" y="69" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="12" fill="#94a3b8">Python 3.11+ Stdlib Only · Create-Only Reports · Synthetic Unverified Illustrative Example</text>
+
+  <!-- Synthetic Pill -->
+  <rect x="742" y="33" width="180" height="32" rx="16" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+  <circle cx="762" cy="49" r="4.5" fill="#facc15"/>
+  <text x="774" y="53" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#fef08a">SYNTHETIC / UNVERIFIED</text>
+
+  <!-- Stage 1: Validate -->
+  <g transform="translate(36 106)">
+    <rect width="268" height="292" rx="8" fill="#0b1220" stroke="#334155" stroke-width="1.5"/>
+    <rect width="268" height="36" rx="8" fill="#1e293b"/>
+    <rect y="24" width="268" height="12" fill="#1e293b"/>
+    <text x="16" y="23" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">1. validate (Strict JSON v1)</text>
+
+    <text x="16" y="60" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#7dd3fc">examples/baseline.json</text>
+    <text x="16" y="78" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#7dd3fc">examples/candidate.json</text>
+    <line x1="16" y1="92" x2="252" y2="92" stroke="#1e293b"/>
+
+    <text x="16" y="114" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#cbd5e1">Bounded Profile &amp; Schema</text>
+    <text x="16" y="135" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#94a3b8">- UTF-8 no BOM, no dup keys</text>
+    <text x="16" y="154" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#94a3b8">- &lt;= 16 MiB, 1..10,000 cases</text>
+    <text x="16" y="173" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#94a3b8">- depth &lt;= 32, Decimal exp [-18,18]</text>
+    <text x="16" y="192" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#94a3b8">- single read + SHA-256 snapshot</text>
+    <line x1="16" y1="208" x2="252" y2="208" stroke="#1e293b"/>
+
+    <rect x="16" y="222" width="236" height="54" rx="6" fill="#0f172a" stroke="#1e293b"/>
+    <text x="26" y="242" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#86efac">EXIT 0 -&gt; stdout JSON</text>
+    <text x="26" y="261" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#94a3b8">No files created; invalid -&gt; EXIT 2</text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="304" y1="252" x2="342" y2="252" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Stage 2: Compare -->
+  <g transform="translate(346 106)">
+    <rect width="268" height="292" rx="8" fill="#0b1220" stroke="#0284c7" stroke-width="1.5"/>
+    <rect width="268" height="36" rx="8" fill="#0369a1"/>
+    <rect y="24" width="268" height="12" fill="#0369a1"/>
+    <text x="16" y="23" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#ffffff">2. compare (Case-by-Case)</text>
+
+    <text x="16" y="60" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#e2e8f0">Exact JSON match (all cases):</text>
+    <text x="16" y="80" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#86efac">1/4 (25%) -&gt; 3/4 (75%)  +50 pp</text>
+    <line x1="16" y1="94" x2="252" y2="94" stroke="#1e293b"/>
+
+    <text x="16" y="114" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#e2e8f0">Paired ok/ok metrics (n=1):</text>
+    <text x="16" y="135" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#86efac">TTFT: 100 -&gt; 80 ms (-20 ms)</text>
+    <text x="16" y="154" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#fde68a">RSS:  200 -&gt; 250 MiB (+50 MiB)</text>
+    <text x="16" y="173" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#94a3b8">Exact rationals; round 6 dec.</text>
+    <line x1="16" y1="188" x2="252" y2="188" stroke="#1e293b"/>
+
+    <text x="16" y="208" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#cbd5e1">Create-Only Static Artifacts</text>
+    <text x="16" y="228" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#7dd3fc">--out/&lt;new_dir&gt;/report.json</text>
+    <text x="16" y="246" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#7dd3fc">--out/&lt;new_dir&gt;/report.html</text>
+    <text x="16" y="266" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#94a3b8">No scripts; existing --out -&gt; EXIT 2</text>
+  </g>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="614" y1="252" x2="652" y2="252" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-blue)"/>
+
+  <!-- Stage 3: Gate -->
+  <g transform="translate(656 106)">
+    <rect width="268" height="292" rx="8" fill="#0b1220" stroke="#334155" stroke-width="1.5"/>
+    <rect width="268" height="36" rx="8" fill="#1e293b"/>
+    <rect y="24" width="268" height="12" fill="#1e293b"/>
+    <text x="16" y="23" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">3. gate (Opt-In Thresholds)</text>
+
+    <text x="16" y="58" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11.5" fill="#94a3b8">Exact fractions decided before rounding</text>
+
+    <!-- Exit 0 -->
+    <g transform="translate(14 70)">
+      <rect width="240" height="58" rx="6" fill="#052e16" stroke="#16a34a" stroke-width="1.2"/>
+      <text x="12" y="21" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#86efac">EXIT 0 · pass</text>
+      <text x="12" y="39" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#dcfce7">--max-rss-increase-mib 50 (obs 50)</text>
+      <text x="12" y="52" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="10" fill="#bbf7d0">Reports written; equality passes</text>
+    </g>
+
+    <!-- Exit 3 -->
+    <g transform="translate(14 138)">
+      <rect width="240" height="58" rx="6" fill="#450a0a" stroke="#dc2626" stroke-width="1.2"/>
+      <text x="12" y="21" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#fca5a5">EXIT 3 · regression</text>
+      <text x="12" y="39" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#fee2e2">--max-rss-increase-mib 49 (obs 50)</text>
+      <text x="12" y="52" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="10" fill="#fecaca">Reports written before exit 3</text>
+    </g>
+
+    <!-- Exit 4 -->
+    <g transform="translate(14 206)">
+      <rect width="240" height="58" rx="6" fill="#422006" stroke="#d97706" stroke-width="1.2"/>
+      <text x="12" y="21" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#fde68a">EXIT 4 · insufficient_data</text>
+      <text x="12" y="39" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#fef3c7">--min-paired-cases 2 (paired n=1)</text>
+      <text x="12" y="52" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="10" fill="#fde68a">Reports written; exit 1/2 still win</text>
+    </g>
+
+    <text x="16" y="281" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#94a3b8">Errors: EXIT 1 (I/O) · EXIT 2 (args/schema)</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="38" y="432" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11.5" fill="#64748b">Offline fixed-JSON check only: no model execution, device control, ADB/NPU probing, statistical testing, or real performance claims.</text>
+</svg>

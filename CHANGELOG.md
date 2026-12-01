@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add bilingual README, contribution templates and clearly synthetic demo illustration. Include their five new paths in the matching 26-file builder/checker/test allowlists.
+- Keep published preview.2 (21 files), preview.1 (18 files), their tagged checkers and the preview.2 download workflow unchanged. Future bundles require the checker from their own reviewed source commit.
+
 ## v0.1.0-preview.2 — 2026-11-30
 
 - Add opt-in `gate` with explicit accuracy-drop (percentage points), TTFT-increase (ms) and RSS-increase (MiB) limits, exact decisions before display rounding, and minimum performance-pair counts. No default thresholds or TPS rule.
