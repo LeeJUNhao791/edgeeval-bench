@@ -29,7 +29,7 @@ python -B -m unittest discover -s tests -v
 
 目标目录必须不存在（空目录也拒绝），父目录必须已存在。重跑时换一个新目录。工具只读输入，不覆盖或删除已有文件；写入失败可能保留部分新产物，错误会说明，重试也须选择新目录。
 
-针对 [v0.1.0-preview.2 源码预发布版](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.2)，请同时下载对应的 `edgeeval-bench-source.zip`、`manifest.json` 和 `SHA256SUMS`。该 21 文件压缩包包含 `gate` 与手动公开下载验收工作流，ZIP 根目录为 `edgeeval-bench/`。请按 [源码预览说明](docs/source-preview.md) 中的匹配检查器、Windows/Linux 快速启动及私有数据准备流程检查后运行，并参阅 [CHANGELOG.md](CHANGELOG.md) 了解本预览版范围。运行时无需安装；构建源码包与打包测试另需 Git。本预览版以源码 ZIP 分发，不通过 PyPI 或 Python 包形式分发。
+针对 [v0.1.0-preview.3 源码预发布版](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.3)，请同时下载对应的 `edgeeval-bench-source.zip`、`manifest.json` 和 `SHA256SUMS`。该 26 文件压缩包包含 `gate` 与手动公开下载验收工作流，ZIP 根目录为 `edgeeval-bench/`。请按 [源码预览说明](docs/source-preview.md) 中的匹配检查器、Windows/Linux 快速启动及私有数据准备流程检查后运行，并参阅 [CHANGELOG.md](CHANGELOG.md) 了解本预览版范围。运行时无需安装；构建源码包与打包测试另需 Git。本预览版以源码 ZIP 分发，不通过 PyPI 或 Python 包形式分发。
 
 ## 输入约定（v1）
 
@@ -61,7 +61,7 @@ python -B -m unittest discover -s tests -v
 
 `--min-paired-cases N` 要求 1–10,000 的整数（默认为 1），且仅可与性能阈值配合使用。配对数低于该值的性能规则无论差值如何均判为 `insufficient_data`。总体判定优先级：任一已配置规则回归则为 `regression`；否则任一规则数据不足则为 `insufficient_data`；否则为 `pass`。
 
-两份报告均会新增 `gate` 区块，仅包含总体状态及本次配置的规则（键名为 `accuracy_drop_pp`、`ttft_increase_ms`、`rss_increase_mib`）。每条规则记录 `limit`、舍入后的 `observed`（无配对时为 `null`）与 `status`；性能规则另包含 `paired_count` 与 `min_paired_cases`。原有对比与溯源字段保持不变。在两份报告全部写入成功后，`gate` 的 stdout 会附带 `gate_status` 与报告路径。这仅是对未验证静态保存数据的确定性规则校验，不构成统计学或真机性能声明。使用 `gate` 请选用 `v0.1.0-preview.2` 或当前源码检出；未改动的 18 文件 `v0.1.0-preview.1` 发布包早于该功能，需使用其对应标签的检查器。
+两份报告均会新增 `gate` 区块，仅包含总体状态及本次配置的规则（键名为 `accuracy_drop_pp`、`ttft_increase_ms`、`rss_increase_mib`）。每条规则记录 `limit`、舍入后的 `observed`（无配对时为 `null`）与 `status`；性能规则另包含 `paired_count` 与 `min_paired_cases`。原有对比与溯源字段保持不变。在两份报告全部写入成功后，`gate` 的 stdout 会附带 `gate_status` 与报告路径。这仅是对未验证静态保存数据的确定性规则校验，不构成统计学或真机性能声明。使用 `gate` 请选用 `v0.1.0-preview.3` 或当前源码检出；未改动的 18 文件 `v0.1.0-preview.1` 发布包早于该功能，需使用其对应标签的检查器。
 
 ## 错误与退出码
 

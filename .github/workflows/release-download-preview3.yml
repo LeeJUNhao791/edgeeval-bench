@@ -1,0 +1,134 @@
+name: Preview.3 public download acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_ref:
+        description: Exact reviewed preview.3 commit (40 lowercase hex characters)
+        required: true
+        type: string
+      archive_sha256:
+        description: Trusted ZIP SHA-256 from the independently reviewed local build
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  download:
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      REVIEWED_REF: ${{ inputs.reviewed_ref }}
+      ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+    defaults:
+      run:
+        shell: python {0}
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.11'
+      - name: Require exact trusted inputs
+        run: |
+          import os, re
+          assert re.fullmatch(r"[0-9a-f]{40}", os.environ["REVIEWED_REF"]), "invalid reviewed_ref"
+          assert re.fullmatch(r"[0-9a-f]{64}", os.environ["ARCHIVE_SHA256"]), "invalid archive_sha256"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.reviewed_ref }}
+          persist-credentials: false
+      - name: Download fixed public assets and verify before extraction
+        run: |
+          import hashlib, json, os, subprocess, sys, urllib.request
+          from pathlib import Path
+          bundle = Path(os.environ["RUNNER_TEMP"]) / "preview3-download"
+          unpacked = Path(os.environ["RUNNER_TEMP"]) / "preview3-unpacked"
+          bundle.mkdir()
+          base = "https://github.com/LeeJUNhao791/edgeeval-bench/releases/download/v0.1.0-preview.3/"
+          for name in ("edgeeval-bench-source.zip", "manifest.json", "SHA256SUMS"):
+              # Public HTTPS requests deliberately have no Authorization header.
+              with urllib.request.urlopen(base + name, timeout=60) as response:
+                  data = response.read()
+              (bundle / name).write_bytes(data)
+              print(json.dumps(dict(url=base + name, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())))
+          digest = hashlib.sha256((bundle / "edgeeval-bench-source.zip").read_bytes()).hexdigest()
+          assert digest == os.environ["ARCHIVE_SHA256"], "ZIP differs from trusted supplied SHA-256"
+          manifest = json.loads((bundle / "manifest.json").read_bytes())
+          tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
+          head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          assert head == manifest["commit"] == os.environ["REVIEWED_REF"], "commit mismatch"
+          assert manifest["tree"] == tree, "tree mismatch"
+          assert len(manifest["files"]) == 26, "unexpected public file count"
+          result = subprocess.run([sys.executable, "scripts/check_source_bundle.py", "--bundle-dir", str(bundle),
+                                   "--output-dir", str(unpacked)], capture_output=True, text=True)
+          print(result.stdout, end="")
+          assert result.returncode == 0 and not result.stderr, result
+          assert json.loads(result.stdout) == dict(commit=head, root="edgeeval-bench", files=26)
+      - name: Test and accept the downloaded source
+        run: |
+          import hashlib, json, os, subprocess, sys
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "preview3-unpacked" / "edgeeval-bench"
+          os.chdir(root)
+          tests = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
+                                 capture_output=True, text=True)
+          print(tests.stdout, end="")
+          print(tests.stderr, end="")
+          assert tests.returncode == 0 and "Ran 54 tests" in tests.stderr, tests
+          inputs = ("examples/baseline.json", "examples/candidate.json")
+          before = {path: Path(path).read_bytes() for path in inputs}
+          def cli(*args, expected=0):
+              result = subprocess.run([sys.executable, "-m", "edgeeval", *args], capture_output=True, text=True)
+              print(json.dumps(dict(args=args, exit=result.returncode, stdout=result.stdout, stderr=result.stderr)))
+              assert result.returncode == expected, result
+              if expected == 2:
+                  assert not result.stdout and json.loads(result.stderr)["error"]["code"] == "E_OUTPUT_EXISTS", result
+                  return
+              assert not result.stderr, result
+              value = json.loads(result.stdout)
+              assert value["valid"] is True, value
+              return value
+          valid = cli("validate", inputs[0])
+          assert valid["case_count"] == 4 and valid["source_kind"] == "synthetic" and valid["verification"] == "unverified"
+          outputs = [("download-comparison", None), ("download-gate-pass", "pass"),
+                     ("download-gate-regression", "regression"), ("download-gate-insufficient", "insufficient_data")]
+          cli("compare", *inputs, "--out", outputs[0][0])
+          limits = ("--max-accuracy-drop-pp", "0", "--max-ttft-increase-ms", "0", "--max-rss-increase-mib", "50")
+          passed = cli("gate", *inputs, "--out", outputs[1][0], *limits)
+          regressed = cli("gate", *inputs, "--out", outputs[2][0], "--max-rss-increase-mib", "49", expected=3)
+          insufficient = cli("gate", *inputs, "--out", outputs[3][0], "--max-ttft-increase-ms", "0", "--min-paired-cases", "2", expected=4)
+          assert [item["gate_status"] for item in (passed, regressed, insufficient)] == ["pass", "regression", "insufficient_data"]
+          expected_rules = {
+              "pass": {"accuracy_drop_pp": dict(limit=0, observed=-50, status="pass"),
+                       "ttft_increase_ms": dict(limit=0, observed=-20, paired_count=1, min_paired_cases=1, status="pass"),
+                       "rss_increase_mib": dict(limit=50, observed=50, paired_count=1, min_paired_cases=1, status="pass")},
+              "regression": {"rss_increase_mib": dict(limit=49, observed=50, paired_count=1, min_paired_cases=1, status="regression")},
+              "insufficient_data": {"ttft_increase_ms": dict(limit=0, observed=-20, paired_count=1, min_paired_cases=2, status="insufficient_data")},
+          }
+          report_bytes = {}
+          for directory, status in outputs:
+              target = Path(directory)
+              assert sorted(p.name for p in target.iterdir()) == ["report.html", "report.json"]
+              report = json.loads((target / "report.json").read_bytes())
+              html = (target / "report.html").read_text(encoding="utf-8")
+              assert report["provenance"]["verification"] == "unverified"
+              assert report["provenance"]["contains_synthetic"] is True
+              assert report["provenance"]["source_kinds"] == dict(baseline="synthetic", candidate="synthetic")
+              assert "SYNTHETIC INPUT" in html and "unverified" in html and "<script" not in html
+              for side, path, matched in zip(("baseline", "candidate"), inputs, (1, 3)):
+                  assert report["accuracy"][side]["matched"] == matched and report["accuracy"][side]["total"] == 4
+                  assert report["inputs"][side]["sha256"] == hashlib.sha256(before[path]).hexdigest()
+              if status is None:
+                  assert "gate" not in report
+              else:
+                  assert report["gate"] == dict(status=status, rules=expected_rules[status]), report["gate"]
+                  assert status in html and all(rule in html for rule in expected_rules[status])
+              for path in target.iterdir():
+                  report_bytes[path] = path.read_bytes()
+          cli("compare", *inputs, "--out", outputs[0][0], expected=2)
+          cli("gate", *inputs, "--out", outputs[2][0], "--max-rss-increase-mib", "49", expected=2)
+          assert all(path.read_bytes() == data for path, data in report_bytes.items()), "collision changed reports"
+          assert all(Path(path).read_bytes() == data for path, data in before.items()), "inputs changed"
+          print("Downloaded preview.3 accepted: 54 tests; validate/compare; gate exits 0/3/4; collisions 2; synthetic/unverified provenance.")
