@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "fixture_kind": "synthetic_mock_device",
+  "description": "Deterministic synthetic mock ADB + inference fixture showing thermal TPS drop, tool hallucination, and LMK kill.",
+  "serial": "mock-emulator-5554",
+  "device_state": "device",
+  "command_rules": [
+    {
+      "match_prefix": ["shell", "pidof"],
+      "repeat_last": true,
+      "responses": [
+        {"returncode": 0, "stdout": "4321", "stderr": "", "latency_ms": 5},
+        {"returncode": 0, "stdout": "4321", "stderr": "", "latency_ms": 5},
+        {"returncode": 0, "stdout": "4321", "stderr": "", "latency_ms": 5},
+        {"returncode": 0, "stdout": "4321", "stderr": "", "latency_ms": 5},
+        {"returncode": 1, "stdout": "", "stderr": "", "latency_ms": 5}
+      ]
+    },
+    {
+      "match_prefix": ["shell", "dumpsys", "meminfo"],
+      "repeat_last": true,
+      "responses": [
+        {
+          "returncode": 0,
+          "stdout": "  Native Heap   204800\n  Dalvik Heap    16384\n        TOTAL PSS:   286720            TOTAL RSS:   317440",
+          "stderr": "",
+          "latency_ms": 15
+        },
+        {
+          "returncode": 0,
+          "stdout": "  Native Heap   225280\n  Dalvik Heap    16384\n        TOTAL PSS:   307200            TOTAL RSS:   348160",
+          "stderr": "",
+          "latency_ms": 15
+        },
+        {
+          "returncode": 0,
+          "stdout": "  Native Heap   266240\n  Dalvik Heap    16384\n        TOTAL PSS:   348160            TOTAL RSS:   389120",
+          "stderr": "",
+          "latency_ms": 15
+        },
+        {
+          "returncode": 0,
+          "stdout": "No process found for: com.example.edgeeval",
+          "stderr": "",
+          "latency_ms": 15
+        }
+      ]
+    },
+    {
+      "match_prefix": ["shell", "cat", "/sys/class/thermal/thermal_zone*/temp"],
+      "repeat_last": true,
+      "responses": [
+        {"returncode": 0, "stdout": "38500\n36000", "stderr": "", "latency_ms": 5},
+        {"returncode": 0, "stdout": "41200\n38900", "stderr": "", "latency_ms": 5},
+        {"returncode": 0, "stdout": "44800\n41500", "stderr": "", "latency_ms": 5},
+        {"returncode": 0, "stdout": "47100\n43000", "stderr": "", "latency_ms": 5}
+      ]
+    }
+  ],
+  "inference_responses": [
+    {
+      "case_id": "tc-weather",
+      "status": "ok",
+      "ttft_ms": 45,
+      "decode_tokens_per_s": 32,
+      "completion_tokens": 16,
+      "tool_calls": [
+        {
+          "id": "call_1",
+          "type": "function",
+          "function": {
+            "name": "get_weather",
+            "arguments": "{\"city\":\"Tokyo\",\"unit\":\"celsius\"}"
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "tc-calc",
+      "status": "ok",
+      "ttft_ms": 52,
+      "decode_tokens_per_s": 28,
+      "completion_tokens": 14,
+      "tool_calls": [
+        {
+          "id": "call_2",
+          "type": "function",
+          "function": {
+            "name": "calculate",
+            "arguments": "{\"expression\":\"12 * 8\"}"
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "tc-search",
+      "status": "ok",
+      "ttft_ms": 60,
+      "decode_tokens_per_s": 24,
+      "completion_tokens": 18,
+      "tool_calls": [
+        {
+          "id": "call_3",
+          "type": "function",
+          "function": {
+            "name": "search_docs",
+            "arguments": "{\"query\":\"adb meminfo\",\"limit\":3,\"hallucinated_flag\":true}"
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "json-summary",
+      "status": "error",
+      "error": "Mock endpoint connection reset during LMK kill",
+      "duration_ms": 120,
+      "completion_tokens": 0
+    }
+  ]
+}

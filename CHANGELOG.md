@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.2.0-preview.1] - 2026-12-03
+
+- Add opt-in `device-probe` CLI subcommand (`edgeeval/probe.py`, `edgeeval/adb_sampler.py`) using Python 3.11+ standard library only (`http.client`, `subprocess` with `shell=False`).
+- Enforce single-stream (`concurrency=1`) probing against loopback OpenAI-compatible HTTP(S) SSE/JSON endpoints (`--endpoint`) or deterministic offline replay fixtures (`--mock-fixture`).
+- Measure per-case `ttft_ms`, `decode_tokens_per_s`, total duration, thermal/multi-turn `tps_drop_pct` (last window vs first window), and Tool-Calling schema/hallucination checks (`tool_call_pass`, `tool_call_error`).
+- Add ADB hardware-in-the-loop sampling (`--adb SERIAL --package PKG_NAME`) with `SERIAL_RE` / Android `PACKAGE_RE` guards: `dumpsys meminfo` (`peak_rss_mib` / `peak_pss_mib`), best-effort `/sys/class/thermal/thermal_zone*/temp`, and `pidof` Android LMK/OOM kill detection (`lmk_detected`).
+- Emit `snapshot.json` (passing `edgeeval validate`, `compare`, and `gate`), `probe-report.json`, and zero-script CSP-hardened `probe-report.html` into a create-only `--out` directory (`E_OUTPUT_EXISTS`, exit 2), with explicit provenance (`real_adb` vs `mock_simulation` vs `http_endpoint`, `wall_clock` vs `simulated_clock`) and zero host absolute paths in reports.
+- Add `examples/tool_call_suite.json`, `examples/mock_probe_fixture.json`, and `tests/test_device_probe.py`; update the 31-file public source allowlist in `scripts/build_source.py`, `scripts/check_source_bundle.py`, and `tests/test_source_bundle.py`.
+
 ## v0.1.0-preview.3 — 2026-12-01
 
 - Add bilingual README, contribution templates and clearly synthetic demo illustration. Include their five new paths in the matching 26-file builder/checker/test allowlists.

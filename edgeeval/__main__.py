@@ -1,18 +1,40 @@
-"""CLI and read-only snapshots; no services or device operations."""
+"""CLI and read-only snapshots; with opt-in single-stream device-probe."""
 import argparse
 import hashlib
 import json
+import math
+import os
 from pathlib import Path
+import re
 import sys
 
 from .core import EdgeEvalError, MAX_BYTES, compare, parse_snapshot
 from .gate import evaluate_gate, parse_limit, parse_min_pairs
+from .probe import run_device_probe
 from .report import build_report, render_html, report_json
 
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         raise EdgeEvalError("E_ARGUMENT", message, "arguments")
+
+
+def _parse_timeout_seconds(token):
+    if re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?", token, re.ASCII) is None:
+        raise EdgeEvalError("E_ARGUMENT", "--timeout-seconds must be a finite positive number", "timeout_seconds")
+    value = float(token)
+    if not math.isfinite(value) or not 0 < value <= 3600:
+        raise EdgeEvalError("E_ARGUMENT", "--timeout-seconds must be in (0, 3600]", "timeout_seconds")
+    return value
+
+
+def _parse_sample_interval_ms(token):
+    if len(token) > 6 or re.fullmatch(r"[0-9]+", token, re.ASCII) is None:
+        raise EdgeEvalError("E_ARGUMENT", "--sample-interval-ms must be an integer from 10 to 60000", "sample_interval_ms")
+    value = int(token)
+    if not 10 <= value <= 60_000:
+        raise EdgeEvalError("E_ARGUMENT", "--sample-interval-ms must be an integer from 10 to 60000", "sample_interval_ms")
+    return value
 
 
 def read_run(path):
@@ -32,7 +54,7 @@ def read_run(path):
     return value, info
 
 
-def write_reports(out, json_text, html_text):
+def _write_output_files(out, files):
     # Preserve the target entry so even a dangling symlink fails exclusive mkdir.
     out = Path(out).absolute()
     try:
@@ -42,16 +64,30 @@ def write_reports(out, json_text, html_text):
     except OSError as exc:
         raise EdgeEvalError("E_IO", str(exc), out) from exc
     try:
-        for name, text in (("report.json", json_text), ("report.html", html_text)):
+        for name, text in files:
             with (out / name).open("x", encoding="utf-8", newline="\n") as handle:
                 handle.write(text)
     except OSError as exc:
         raise EdgeEvalError("E_IO", f"{exc}; partial new output may exist in {out}; nothing removed; retry in a new directory", out) from exc
+    return out
+
+
+def write_reports(out, json_text, html_text):
+    out = _write_output_files(out, (("report.json", json_text), ("report.html", html_text)))
     return dict(valid=True, report_json=str(out / "report.json"), report_html=str(out / "report.html"))
 
 
+def _preflight_new_dir(out):
+    out_path = Path(out).absolute()
+    if os.path.lexists(out_path):
+        raise EdgeEvalError("E_OUTPUT_EXISTS", "Output target already exists; choose a new directory", out_path)
+    if not out_path.parent.is_dir():
+        raise EdgeEvalError("E_IO", f"Output parent directory does not exist: {out_path.parent}", out_path)
+    return out_path
+
+
 def main(argv=None):
-    parser = Parser(description="Validate and compare unverified saved evaluation runs offline.")
+    parser = Parser(description="Validate, compare, and probe evaluation runs.")
     commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
     check = commands.add_parser("validate", help="Validate a fixed JSON v1 saved run")
     check.add_argument("input")
@@ -67,6 +103,20 @@ def main(argv=None):
     gate.add_argument("--max-ttft-increase-ms", type=lambda token: parse_limit(token, 10**18))
     gate.add_argument("--max-rss-increase-mib", type=lambda token: parse_limit(token, 10**18))
     gate.add_argument("--min-paired-cases", type=parse_min_pairs)
+    probe = commands.add_parser("device-probe", help="Run single-stream (concurrency=1) HTTP/ADB probe into a new directory")
+    probe_src = probe.add_mutually_exclusive_group(required=True)
+    probe_src.add_argument("--endpoint", help="Loopback OpenAI-compatible HTTP(S) endpoint URL")
+    probe_src.add_argument("--mock-fixture", help="Deterministic synthetic mock-device JSON fixture")
+    probe.add_argument("--suite", required=True, help="Probe suite JSON file")
+    probe.add_argument("--out", required=True, help="New output directory")
+    probe.add_argument("--adb", help="ADB device serial (optional)")
+    probe.add_argument("--package", help="Android package name for meminfo/LMK sampling")
+    probe.add_argument("--model", help="Model identifier label")
+    probe.add_argument("--quant", help="Quantization label")
+    probe.add_argument("--device", help="Device label")
+    probe.add_argument("--run-id", help="Optional explicit ASCII run_id")
+    probe.add_argument("--timeout-seconds", type=_parse_timeout_seconds, default=30.0)
+    probe.add_argument("--sample-interval-ms", type=_parse_sample_interval_ms, default=250)
     try:
         args = parser.parse_args(argv)
         if args.command == "gate":
@@ -78,6 +128,40 @@ def main(argv=None):
             value, info = read_run(args.input)
             result = dict(valid=True, schema_version=1, run_id=value["run_id"], case_count=len(value["cases"]),
                           path=info["path"], sha256=info["sha256"], source_kind=value["source"]["kind"], verification="unverified")
+        elif args.command == "device-probe":
+            _preflight_new_dir(args.out)
+            probe_out = run_device_probe(
+                suite_path=args.suite,
+                endpoint=args.endpoint,
+                mock_fixture_path=args.mock_fixture,
+                adb_serial=args.adb,
+                package=args.package,
+                model_id=args.model,
+                quant_label=args.quant,
+                device_label=args.device,
+                run_id=args.run_id,
+                timeout_seconds=args.timeout_seconds,
+                sample_interval_ms=args.sample_interval_ms,
+            )
+            out_dir = _write_output_files(
+                args.out,
+                (
+                    ("snapshot.json", probe_out["snapshot_text"]),
+                    ("probe-report.json", probe_out["probe_report_text"]),
+                    ("probe-report.html", probe_out["probe_html_text"]),
+                ),
+            )
+            prov_src = probe_out["probe_report"]["provenance"]["source"]
+            result = dict(
+                valid=True,
+                run_id=probe_out["snapshot"]["run_id"],
+                snapshot_json=str(out_dir / "snapshot.json"),
+                probe_report_json=str(out_dir / "probe-report.json"),
+                probe_report_html=str(out_dir / "probe-report.html"),
+                source_kind=prov_src["kind"],
+                timing_source=prov_src["timing_source"],
+                lmk_detected=probe_out["probe_report"]["summary"]["lmk_detected"],
+            )
         else:
             baseline, binfo = read_run(args.baseline)
             candidate, cinfo = read_run(args.candidate)

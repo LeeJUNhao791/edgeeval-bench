@@ -41,7 +41,7 @@ def _object(pairs):
     return result
 
 
-def parse_snapshot(raw, location):
+def parse_strict_json(raw, location="$"):
     if len(raw) > MAX_BYTES:
         reject("E_LIMIT", "Input exceeds 16 MiB", location)
     depth, quoted, escaped = 0, False, False
@@ -63,11 +63,15 @@ def parse_snapshot(raw, location):
             depth -= 1
     try:
         text = raw.decode("utf-8")
-        value = json.loads(text, parse_int=lambda s: _number(s, True), parse_float=_number,
-                           parse_constant=lambda s: reject("E_JSON", f"Non-JSON constant: {s}"),
-                           object_pairs_hook=_object)
+        return json.loads(text, parse_int=lambda s: _number(s, True), parse_float=_number,
+                          parse_constant=lambda s: reject("E_JSON", f"Non-JSON constant: {s}"),
+                          object_pairs_hook=_object)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         reject("E_JSON", str(exc), location)
+
+
+def parse_snapshot(raw, location):
+    value = parse_strict_json(raw, location)
     validate(value)
     return value
 

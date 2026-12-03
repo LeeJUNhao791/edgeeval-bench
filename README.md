@@ -6,22 +6,24 @@
 [![Release](https://img.shields.io/github/v/release/LeeJUNhao791/edgeeval-bench?include_prereleases)](https://github.com/LeeJUNhao791/edgeeval-bench/releases)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-An offline validator, case-by-case comparator, and opt-in regression gate for saved fixed JSON v1 evaluation results, generating deterministic static JSON + HTML reports.
+An offline validator, case-by-case comparator, opt-in regression gate, and single-stream (`concurrency=1`) HTTP/ADB device probe for Edge AI evaluation, generating deterministic static JSON + HTML reports.
 
 ![EdgeEval-Bench offline validate, compare, and gate pipeline (synthetic illustration)](docs/assets/edgeeval-demo.svg)
 
-*Illustrative synthetic example showing `validate`, `compare`, and opt-in `gate` with deterministic exit codes `0`, `3`, and `4`.*
+*Illustrative synthetic example showing `validate`, `compare`, and opt-in `gate` with deterministic exit codes `0`, `3`, and `4`. See [Single-stream device-probe](#single-stream-device-probe) for live loopback HTTP + ADB hardware-in-the-loop sampling and deterministic `--mock-fixture` replay.*
 
-**All imported data and source claims remain `unverified`. Examples are `synthetic` data and do not represent real device or model performance.**
+**All imported and mock-simulation data and source claims remain `unverified`. Examples are `synthetic` data and do not represent real device or model performance.**
 
 ## Quick start
 
-Requires **Python 3.11+**; runtime uses only the standard library, with no installation or network access. The full test suite additionally requires Git for source-packaging fixtures. Run from the repository root:
+Requires **Python 3.11+**; runtime uses only the standard library, with no installation or network access required for offline `validate`/`compare`/`gate` or `--mock-fixture` replay. The full test suite additionally requires Git for source-packaging fixtures. Run from the repository root:
 
 ```sh
 python -m edgeeval validate examples/baseline.json
 python -m edgeeval compare examples/baseline.json examples/candidate.json --out demo-comparison
 python -m edgeeval gate examples/baseline.json examples/candidate.json --out demo-gate --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
+python -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --out demo-probe
+python -m edgeeval validate demo-probe/snapshot.json
 python -B -m unittest discover -s tests -v
 ```
 
@@ -77,11 +79,33 @@ Success prints JSON to stdout. Failure prints JSON `error.code`, `message`, and 
 
 Stable codes: `E_ARGUMENT`, `E_JSON`, `E_SCHEMA`, `E_LIMIT`, `E_DUPLICATE_CASE`, `E_INCOMPATIBLE`, `E_OUTPUT_EXISTS`, `E_IO`.
 
+## Single-stream `device-probe`
+
+`device-probe` runs sequential **single-stream (`concurrency=1`)** evaluation against a loopback OpenAI-compatible HTTP(S) endpoint (`--endpoint`) or a deterministic offline fixture (`--mock-fixture`), with optional Android ADB hardware-in-the-loop sampling (`--adb SERIAL --package PKG_NAME`):
+
+```sh
+python -m edgeeval device-probe \
+  --endpoint http://127.0.0.1:8080/v1/chat/completions \
+  --suite examples/tool_call_suite.json \
+  --adb emulator-5554 \
+  --package com.example.edgeeval \
+  --model qwen2.5-3b \
+  --quant q4_k_m \
+  --out probe-run-01
+```
+
+Key guarantees and honest boundaries:
+- **Strict safety guards**: `--endpoint` is restricted to loopback hosts (`localhost`, `127.0.0.0/8`, `::1`) without embedded credentials; `--adb` validates `SERIAL_RE` (no whitespace/NUL/`-` option flags) and invokes `adb -s <serial>` with `shell=False`; `--package` validates strict Android package syntax; `--out` refuses existing directories/files (`E_OUTPUT_EXISTS`, exit `2`).
+- **Measured metrics**: per-case `ttft_ms` (time to first non-empty content or tool-call delta token), `decode_tokens_per_s`, total duration, thermal/multi-turn `tps_drop_pct` (last window vs first window), and tool-calling compliance (`tool_call_pass`, `tool_call_error`, hallucinated args / wrong tool name).
+- **ADB sampling (`edgeeval/adb_sampler.py`)**: samples `dumpsys meminfo <pkg>` (`TOTAL PSS` / `TOTAL RSS` / Native & Dalvik heaps → `peak_rss_mib` / `peak_pss_mib`), best-effort `/sys/class/thermal/thermal_zone*/temp` (°C), and `pidof <pkg>` to detect Android LMK / OOM process kills (`lmk_detected`).
+- **Honest provenance**: `probe-report.json` and zero-script CSP-hardened `probe-report.html` explicitly distinguish `source.kind` (`real_adb` vs `mock_simulation` vs `http_endpoint`) and `timing_source` (`wall_clock` vs `simulated_clock`), and omit host absolute paths.
+- **Pipeline integration**: `--out/snapshot.json` conforms strictly to `schema_version: 1` and passes `edgeeval validate`, `edgeeval compare`, and `edgeeval gate`.
+
 ## Scope
 
-This tool validates user-prepared fixed JSON, computes an offline comparison, and optionally checks user-supplied regression limits. It does not import arbitrary logs/CSV, collect metrics, execute models, control devices, use ADB/MCP/LLMs, detect NPU use, verify network isolation, certify real performance or experimental comparability, run statistical significance tests, or choose regression thresholds. Source `error`/`oom` states are reported by the input, not detected by EdgeEval. Errors 1/2 take precedence over gate results; a report-write failure produces no gate-success stdout.
+`validate`, `compare`, and `gate` read user-prepared fixed JSON offline without importing arbitrary logs/CSV, executing models, or certifying statistical significance. Opt-in `device-probe` adds single-stream (`concurrency=1`) loopback HTTP probing and optional ADB `dumpsys`/thermal/`pidof` sampling (or offline `--mock-fixture` replay); it does not certify NPU/GPU delegate execution, airgap isolation, or statistical significance, and mock simulations never constitute real-device evidence. Errors 1/2 take precedence over gate results; a report-write failure produces no success stdout.
 
-This release includes no real-device, model-execution, or performance-collection verification. CI checks standard-library behavior on Windows and Linux with Python 3.11; local test and browser evidence are recorded separately from device evidence.
+CI checks standard-library behavior on Windows and Linux with Python 3.11; local test, mock probe, and browser evidence are recorded separately from physical-device evidence.
 
 ## Contributing & License
 

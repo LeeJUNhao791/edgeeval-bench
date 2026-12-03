@@ -12,9 +12,9 @@ PUBLIC_FILES = {
     "CONTRIBUTING.md", "README.zh-CN.md", "docs/assets/edgeeval-demo.svg",
     ".github/workflows/release-download-preview3.yml", ".github/workflows/test.yml", ".gitignore", "CHANGELOG.md", "LICENSE", "README.md",
     "docs/design/acceptance.json", "docs/design/offline-mvp.md", "docs/source-preview.md",
-    "edgeeval/__init__.py", "edgeeval/__main__.py", "edgeeval/core.py", "edgeeval/gate.py", "edgeeval/report.py",
-    "examples/baseline.json", "examples/candidate.json", "scripts/build_source.py",
-    "scripts/check_source_bundle.py", "tests/test_edgeeval.py", "tests/test_gate.py", "tests/test_source_bundle.py",
+    "edgeeval/__init__.py", "edgeeval/__main__.py", "edgeeval/adb_sampler.py", "edgeeval/core.py", "edgeeval/gate.py", "edgeeval/probe.py", "edgeeval/report.py",
+    "examples/baseline.json", "examples/candidate.json", "examples/mock_probe_fixture.json", "examples/tool_call_suite.json", "scripts/build_source.py",
+    "scripts/check_source_bundle.py", "tests/test_device_probe.py", "tests/test_edgeeval.py", "tests/test_gate.py", "tests/test_source_bundle.py",
 }
 
 

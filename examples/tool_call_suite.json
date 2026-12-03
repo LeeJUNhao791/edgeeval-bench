@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic tool-calling and structured-output suite for EdgeEval-Bench device-probe.",
+  "suite": {
+    "suite_id": "edge-tool-call-demo",
+    "suite_revision": "1",
+    "protocol_id": "single-stream-v1"
+  },
+  "cases": [
+    {
+      "case_id": "tc-weather",
+      "prompt": "Check the weather in Tokyo in celsius.",
+      "max_tokens": 128,
+      "temperature": 0,
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "get_weather",
+            "description": "Fetch current weather for a city.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "city": {"type": "string"},
+                "unit": {"type": "string"}
+              },
+              "required": ["city"],
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "expected_tool_call": {
+        "name": "get_weather",
+        "required_args": ["city"],
+        "expected_args": {"city": "Tokyo", "unit": "celsius"}
+      }
+    },
+    {
+      "case_id": "tc-calc",
+      "prompt": "Multiply 12 by 8 using the calculator tool.",
+      "max_tokens": 128,
+      "temperature": 0,
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "calculate",
+            "description": "Evaluate a math expression.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "expression": {"type": "string"}
+              },
+              "required": ["expression"],
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "expected_tool_call": {
+        "name": "calculate",
+        "required_args": ["expression"],
+        "expected_args": {"expression": "12 * 8"}
+      }
+    },
+    {
+      "case_id": "tc-search",
+      "prompt": "Search local docs for 'adb meminfo' with limit 3.",
+      "max_tokens": 128,
+      "temperature": 0,
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "search_docs",
+            "description": "Search documentation snippets.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "query": {"type": "string"},
+                "limit": {"type": "integer"}
+              },
+              "required": ["query", "limit"],
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "expected_tool_call": {
+        "name": "search_docs",
+        "required_args": ["query", "limit"]
+      }
+    },
+    {
+      "case_id": "json-summary",
+      "prompt": "Return JSON {\"status\":\"ready\",\"count\":2}.",
+      "max_tokens": 64,
+      "temperature": 0,
+      "expected": {"status": "ready", "count": 2}
+    }
+  ]
+}

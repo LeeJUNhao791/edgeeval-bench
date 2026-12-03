@@ -6,22 +6,24 @@
 [![Release](https://img.shields.io/github/v/release/LeeJUNhao791/edgeeval-bench?include_prereleases)](https://github.com/LeeJUNhao791/edgeeval-bench/releases)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-离线导入固定 JSON v1 评测结果，完成严格校验、按用例对比及自选回归门禁检查，并生成确定性的静态 JSON + HTML 报告。
+基于 Python 3.11+ 标准库的端侧模型评测工具：支持固定 JSON v1 离线严格校验、逐用例对比、自选回归门禁，以及单并发（`concurrency=1`）本地 HTTP/ADB 实机探针（`device-probe`），输出确定性的静态 JSON 与 HTML 报告。
 
 ![EdgeEval-Bench 离线校验、对比与回归门禁流程示意图（合成示例）](docs/assets/edgeeval-demo.svg)
 
-*上图为合成示例，展示 `validate`、`compare` 与自选 `gate` 门禁流程及退出码 `0` / `3` / `4`。*
+*上图为合成示例，展示 `validate`、`compare` 与自选 `gate` 门禁流程及退出码 `0` / `3` / `4`。关于本地回环 HTTP 与 ADB 硬件在环采样或 `--mock-fixture` 离线回放，见下文 [单并发设备探针（device-probe）](#单并发设备探针device-probe)。*
 
-**所有数据及来源声明均为 `unverified`。示例是 `synthetic` 合成数据，不代表真实设备或模型性能。**
+**所有导入与模拟回放数据及来源声明均为 `unverified`。示例是 `synthetic` 合成数据，不代表真实设备或模型性能。**
 
 ## 快速运行
 
-需要 **Python 3.11+**；运行时仅使用标准库，无需安装包或访问网络。完整测试套件因包含源码打包夹具，额外需要 Git。在仓库根目录运行：
+需要 **Python 3.11+**；离线 `validate`/`compare`/`gate` 与 `--mock-fixture` 回放仅使用标准库，无需安装包或联网。完整测试套件因包含源码打包夹具，额外需要 Git。在仓库根目录运行：
 
 ```sh
 python -m edgeeval validate examples/baseline.json
 python -m edgeeval compare examples/baseline.json examples/candidate.json --out demo-comparison
 python -m edgeeval gate examples/baseline.json examples/candidate.json --out demo-gate --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
+python -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --out demo-probe
+python -m edgeeval validate demo-probe/snapshot.json
 python -B -m unittest discover -s tests -v
 ```
 
@@ -77,11 +79,33 @@ python -B -m unittest discover -s tests -v
 
 稳定错误码：`E_ARGUMENT`、`E_JSON`、`E_SCHEMA`、`E_LIMIT`、`E_DUPLICATE_CASE`、`E_INCOMPATIBLE`、`E_OUTPUT_EXISTS`、`E_IO`。
 
+## 单并发设备探针（`device-probe`）
+
+`device-probe` 对本地回环 OpenAI 兼容 HTTP(S) 接口（`--endpoint`）或确定性离线夹具（`--mock-fixture`）执行严格 **单并发（`concurrency=1`）** 评测，并支持可选 Android ADB 硬件在环采样（`--adb SERIAL --package PKG_NAME`）：
+
+```sh
+python -m edgeeval device-probe \
+  --endpoint http://127.0.0.1:8080/v1/chat/completions \
+  --suite examples/tool_call_suite.json \
+  --adb emulator-5554 \
+  --package com.example.edgeeval \
+  --model qwen2.5-3b \
+  --quant q4_k_m \
+  --out probe-run-01
+```
+
+核心机制与诚实边界：
+- **严格安全护栏**：`--endpoint` 仅允许回环地址（`localhost`、`127.0.0.0/8`、`::1`）且禁止内嵌凭据；`--adb` 使用 `SERIAL_RE` 校验设备序列号（防空白/NUL/`-` 参数注入）并以 `shell=False` 调用 `adb -s <serial>`；`--package` 校验合法 Android 包名；`--out` 拒绝已存在的目录或文件（`E_OUTPUT_EXISTS`，退出码 `2`）。
+- **单并发真实指标**：逐用例记录 `ttft_ms`（首个非空内容或工具调用增量 token 时间）、`decode_tokens_per_s`、总耗时、热衰减 `tps_drop_pct`（末窗口对比首窗口吞吐下降百分比），以及 Tool-Calling 准确率与幻觉检测（`tool_call_pass`、`tool_call_error`、参数缺失/类型错误/幻觉参数/错误工具名）。
+- **ADB 硬件在环采样（`edgeeval/adb_sampler.py`）**：采集 `dumpsys meminfo <pkg>`（解析 `TOTAL PSS` / `TOTAL RSS` / Native & Dalvik Heap → `peak_rss_mib` / `peak_pss_mib`）、尽最大努力读取 `/sys/class/thermal/thermal_zone*/temp`（°C），并通过 `pidof <pkg>` 检测 Android LMK / OOM 杀进程事件（`lmk_detected`）。
+- **诚实溯源**：`probe-report.json` 与无脚本 CSP 加固的 `probe-report.html` 显式区分 `source.kind`（`real_adb` / `mock_simulation` / `http_endpoint`）与 `timing_source`（`wall_clock` / `simulated_clock`），且报告中绝不泄露宿主机绝对路径。
+- **管线无缝衔接**：输出目录中的 `snapshot.json` 严格符合 `schema_version: 1`，可直接输入 `edgeeval validate`、`edgeeval compare` 与 `edgeeval gate`。
+
 ## 范围与边界
 
-本工具用于校验用户准备的固定 JSON、计算离线对比结果并按自选规则检查回归阈值。它不导入任意日志或 CSV、不采集指标、不执行模型、不控制设备、不使用 ADB/MCP/LLM、不检测 NPU 使用、不核验网络隔离、不认证真实性能或实验可比性、不进行统计显著性检验、也不自动选择回归阈值。来源 `error`/`oom` 状态由输入自报，不由 EdgeEval 检测。退出码 1/2 优先于门禁结果；报告写入失败时不会输出门禁成功 stdout。
+`validate`、`compare` 与 `gate` 仅离线处理用户准备的固定 JSON，不导入任意日志或 CSV。新增的 `device-probe` 子命令提供单并发（`concurrency=1`）本地回环 HTTP 探针及可选 ADB `dumpsys`/温度/`pidof` 采样（或 `--mock-fixture` 离线确定性回放）；它不认证 NPU/GPU 硬件加速、不核验断网隔离、不作统计显著性证明，且 mock 模拟结果绝不冒充真机实测证据。退出码 1/2 优先于门禁结果；报告写入失败时不会输出成功 stdout。
 
-本轮没有真机、模型执行或性能采集验证。CI 在 Windows 与 Linux 的 Python 3.11 环境下检查标准库行为；本地测试与浏览器检查证据独立于真机证据单独记录。
+CI 在 Windows 与 Linux 的 Python 3.11 环境下检查标准库行为；本地测试、mock 探针与浏览器检查证据独立于真机实测证据单独记录。
 
 ## 参与贡献与许可证
 
