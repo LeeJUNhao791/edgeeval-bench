@@ -8,6 +8,8 @@
 
 An offline validator, case-by-case comparator, opt-in regression gate, and single-stream (`concurrency=1`) HTTP/ADB device probe for Edge AI evaluation, generating deterministic static JSON + HTML reports.
 
+![EdgeEval-Bench 15-second terminal demo showing validate, compare, gate, and device-probe](docs/assets/edgeeval-bench-demo.gif)
+
 ![EdgeEval-Bench offline validate, compare, and gate pipeline (synthetic illustration)](docs/assets/edgeeval-demo.svg)
 
 *Illustrative synthetic example showing `validate`, `compare`, and opt-in `gate` with deterministic exit codes `0`, `3`, and `4`. See [Single-stream device-probe](#single-stream-device-probe) for live loopback HTTP + ADB hardware-in-the-loop sampling and deterministic `--mock-fixture` replay.*
@@ -31,7 +33,7 @@ python -B -m unittest discover -s tests -v
 
 The output target must not already exist (even an empty directory is refused), and its parent must exist. Choose a new target for each run. Inputs are read-only; previous files are never overwritten or removed. A failed write may leave partial new output, reported in the error; use a fresh directory to retry.
 
-For the [v0.1.0-preview.3 source prerelease](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.3), download `edgeeval-bench-source.zip`, `manifest.json` and `SHA256SUMS` together. This 26-file bundle includes `gate` and the manual public-download acceptance workflow; the ZIP root is `edgeeval-bench/`. See [source preview](docs/source-preview.md) for the matching checker, Windows/Linux quick starts and private-input preparation, and [CHANGELOG.md](CHANGELOG.md) for this preview's scope. Runtime needs no installation; source-bundle building and packaging tests additionally use Git. This is a source preview, not a Python package or PyPI distribution.
+For the [v0.2.0-preview.1 source prerelease](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.2.0-preview.1), download `edgeeval-bench-source.zip`, `manifest.json` and `SHA256SUMS` together. This 32-file bundle includes `device-probe`, `gate`, and the manual public-download acceptance workflow; the ZIP root is `edgeeval-bench/`. See [source preview](docs/source-preview.md) for the matching checker, Windows/Linux quick starts and private-input preparation, and [CHANGELOG.md](CHANGELOG.md) for this preview's scope. Runtime needs no installation; source-bundle building and packaging tests additionally use Git. This is a source preview, not a Python package or PyPI distribution.
 
 ## Input v1
 

@@ -8,6 +8,8 @@
 
 基于 Python 3.11+ 标准库的端侧模型评测工具：支持固定 JSON v1 离线严格校验、逐用例对比、自选回归门禁，以及单并发（`concurrency=1`）本地 HTTP/ADB 实机探针（`device-probe`），输出确定性的静态 JSON 与 HTML 报告。
 
+![EdgeEval-Bench 15 秒终端实机演示（validate、compare、gate 与 device-probe）](docs/assets/edgeeval-bench-demo.gif)
+
 ![EdgeEval-Bench 离线校验、对比与回归门禁流程示意图（合成示例）](docs/assets/edgeeval-demo.svg)
 
 *上图为合成示例，展示 `validate`、`compare` 与自选 `gate` 门禁流程及退出码 `0` / `3` / `4`。关于本地回环 HTTP 与 ADB 硬件在环采样或 `--mock-fixture` 离线回放，见下文 [单并发设备探针（device-probe）](#单并发设备探针device-probe)。*
@@ -31,7 +33,7 @@ python -B -m unittest discover -s tests -v
 
 目标目录必须不存在（空目录也拒绝），父目录必须已存在。重跑时换一个新目录。工具只读输入，不覆盖或删除已有文件；写入失败可能保留部分新产物，错误会说明，重试也须选择新目录。
 
-针对 [v0.1.0-preview.3 源码预发布版](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.3)，请同时下载对应的 `edgeeval-bench-source.zip`、`manifest.json` 和 `SHA256SUMS`。该 26 文件压缩包包含 `gate` 与手动公开下载验收工作流，ZIP 根目录为 `edgeeval-bench/`。请按 [源码预览说明](docs/source-preview.md) 中的匹配检查器、Windows/Linux 快速启动及私有数据准备流程检查后运行，并参阅 [CHANGELOG.md](CHANGELOG.md) 了解本预览版范围。运行时无需安装；构建源码包与打包测试另需 Git。本预览版以源码 ZIP 分发，不通过 PyPI 或 Python 包形式分发。
+针对 [v0.2.0-preview.1 源码预发布版](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.2.0-preview.1)，请同时下载对应的 `edgeeval-bench-source.zip`、`manifest.json` 和 `SHA256SUMS`。该 32 文件压缩包包含 `device-probe`、`gate` 与手动公开下载验收工作流，ZIP 根目录为 `edgeeval-bench/`。请按 [源码预览说明](docs/source-preview.md) 中的匹配检查器、Windows/Linux 快速启动及私有数据准备流程检查后运行，并参阅 [CHANGELOG.md](CHANGELOG.md) 了解本预览版范围。运行时无需安装；构建源码包与打包测试另需 Git。本预览版以源码 ZIP 分发，不通过 PyPI 或 Python 包形式分发。
 
 ## 输入约定（v1）
 

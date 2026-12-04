@@ -11,7 +11,7 @@ import zipfile
 
 SOURCE_PATHS = (
     ".github/ISSUE_TEMPLATE/bug_report.md", ".github/pull_request_template.md",
-    "CONTRIBUTING.md", "README.zh-CN.md", "docs/assets/edgeeval-demo.svg",
+    "CONTRIBUTING.md", "README.zh-CN.md", "docs/assets/edgeeval-bench-demo.gif", "docs/assets/edgeeval-demo.svg",
     ".github/workflows/release-download-preview3.yml", ".github/workflows/test.yml", ".gitignore", "CHANGELOG.md", "LICENSE", "README.md",
     "docs/design/acceptance.json", "docs/design/offline-mvp.md", "docs/source-preview.md",
     "edgeeval/__init__.py", "edgeeval/__main__.py", "edgeeval/adb_sampler.py", "edgeeval/core.py", "edgeeval/gate.py", "edgeeval/probe.py", "edgeeval/report.py",
