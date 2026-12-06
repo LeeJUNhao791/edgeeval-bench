@@ -305,7 +305,10 @@ def _invoke_endpoint(
         conn.request("POST", endpoint_info["path"], body=body, headers=headers)
         resp = conn.getresponse()
         if resp.status >= 400:
-            err_body = resp.read(4096).decode("utf-8", errors="replace").strip()
+            raw_error = resp.read(4096)
+            if deadline_reached.is_set():
+                raise TimeoutError("request_timeout")
+            err_body = raw_error.decode("utf-8", errors="replace").strip()
             t_end_ns = time.monotonic_ns()
             return {
                 "status": "error",
@@ -324,6 +327,8 @@ def _invoke_endpoint(
             total_read = 0
             while True:
                 raw_line = resp.readline(65_536)
+                if deadline_reached.is_set():
+                    raise TimeoutError("request_timeout")
                 if not raw_line:
                     break
                 total_read += len(raw_line)
@@ -390,6 +395,8 @@ def _invoke_endpoint(
             t_end_ns = time.monotonic_ns()
         else:
             raw_body = resp.read(MAX_BYTES + 1)
+            if deadline_reached.is_set():
+                raise TimeoutError("request_timeout")
             t_end_ns = time.monotonic_ns()
             parsed_body = parse_strict_json(raw_body, endpoint_info["url"])
             if not isinstance(parsed_body, dict):

@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from edgeeval.core import EdgeEvalError
 from edgeeval.probe import _invoke_endpoint, run_device_probe, validate_endpoint_url
@@ -38,11 +38,14 @@ class _StreamHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b'{"choices":[{"message":{"content":"ok"}}],"usage":{"completion_tokens":2}}')
             return
         self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Content-Type", "application/json" if self.slow == "json_partial" else "text/event-stream")
         self.end_headers()
         try:
             if self.slow:
                 # Each byte arrives inside the socket timeout, but the request must stop.
+                prefix = b'data: {"choices": [' if self.slow == "sse_partial" else (b'{"choices": [' if self.slow == "json_partial" else b"")
+                self.wfile.write(prefix)
+                self.wfile.flush()
                 for _ in range(100):
                     self.wfile.write(b" ")
                     self.wfile.flush()
@@ -206,13 +209,42 @@ class SustainedProbeTests(unittest.TestCase):
         self.assertIn("default-src 'none'", result["device_reality_html_text"])
 
     def test_total_request_timeout_stops_slow_drip_stream(self):
-        endpoint = self.server(slow=True)
-        start = time.monotonic()
-        outcome = _invoke_endpoint(validate_endpoint_url(endpoint), self.suite_doc["cases"][0],
-                                   model_id="m", timeout_seconds=0.06)
-        self.assertLess(time.monotonic() - start, 0.4)
-        self.assertEqual(outcome["status"], "error")
-        self.assertEqual(outcome["error_kind"], "timeout")
+        for mode in (True, "sse_partial", "json_partial"):
+            with self.subTest(mode=mode):
+                endpoint = self.server(slow=mode)
+                start = time.monotonic()
+                outcome = _invoke_endpoint(validate_endpoint_url(endpoint), self.suite_doc["cases"][0],
+                                           model_id="m", timeout_seconds=0.06)
+                self.assertLess(time.monotonic() - start, 0.4)
+                self.assertEqual(outcome["status"], "error")
+                self.assertEqual(outcome["error_kind"], "timeout")
+
+    def test_shutdown_partial_eof_is_timeout_before_response_parsing(self):
+        # POSIX can return partial data on shutdown instead of raising a socket error.
+        for content_type, status, body in (("text/event-stream", 200, b'data: {"choices": ['),
+                                          ("application/json", 200, b'{"choices": ['),
+                                          ("application/json", 503, b"partial error body")):
+            with self.subTest(content_type=content_type, status=status):
+                stopped = threading.Event()
+                connection = Mock()
+                connection.sock.shutdown.side_effect = lambda *args: stopped.set()
+                response = Mock(status=status)
+                response.getheader.return_value = content_type
+
+                def partial_read(*args):
+                    self.assertTrue(stopped.wait(1), "Request deadline did not shut down the socket")
+                    return body
+
+                response.read.side_effect = response.readline.side_effect = partial_read
+                connection.getresponse.return_value = response
+                with patch("edgeeval.probe.http.client.HTTPConnection", return_value=connection):
+                    try:
+                        outcome = _invoke_endpoint(validate_endpoint_url("http://127.0.0.1:1"), self.suite_doc["cases"][0],
+                                                   model_id="m", timeout_seconds=0.01)
+                    except EdgeEvalError as exc:
+                        self.fail(f"Deadline EOF must remain a request timeout, got {exc.code}")
+                self.assertEqual(outcome["status"], "error")
+                self.assertEqual(outcome["error_kind"], "timeout")
 
     def test_throughput_without_token_usage_is_explicitly_estimated(self):
         endpoint = self.server(usage=False)
