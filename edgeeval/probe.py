@@ -21,6 +21,7 @@ import urllib.parse
 import uuid
 
 from .adb_sampler import (
+    MAX_SAMPLES,
     AdbSampler,
     AdbTransport,
     MockAdbTransport,
@@ -28,6 +29,7 @@ from .adb_sampler import (
     validate_package,
     validate_serial,
 )
+from . import __version__
 from .core import (
     IDENTIFIER,
     MAX_BYTES,
@@ -462,8 +464,10 @@ def _invoke_endpoint(
             "error": None,
             "duration_ms": _decimal_from_ns(total_ns),
             "ttft_ms": ttft_ms,
+            "ttft_source": "stream_delta" if "text/event-stream" in content_type else "response_completion",
             "decode_tokens_per_s": decode_tps,
             "completion_tokens": completion_tokens,
+            "token_count_source": "endpoint_usage" if usage_completion_tokens is not None else "emitted_chunks",
             "content": "".join(content_parts) if content_parts else None,
             "tool_calls": final_tcs,
         }
@@ -490,6 +494,7 @@ def _invoke_mock_inference(
     transport: MockAdbTransport,
     case: dict[str, Any],
     case_index: int,
+    timeout_seconds: float | None = None,
 ) -> dict[str, Any]:
     """Replay deterministic mock inference response for offline --mock-fixture runs."""
     responses = transport.fixture.get("inference_responses", [])
@@ -522,18 +527,26 @@ def _invoke_mock_inference(
             duration_ms = rounded(Fraction(ttft))
     else:
         duration_ms = rounded(Fraction(duration_ms))
+    if timeout_seconds is not None and duration_ms > Decimal(str(timeout_seconds)) * 1000:
+        timeout_ms = _decimal_from_number(timeout_seconds * 1000)
+        transport.advance_ms(float(timeout_ms))
+        return {"status": "error", "error_kind": "timeout", "error": "Simulated request timeout",
+                "duration_ms": timeout_ms, "ttft_ms": None, "decode_tokens_per_s": None,
+                "completion_tokens": 0, "content": None, "tool_calls": []}
     transport.advance_ms(float(duration_ms))
     return {
         "status": selected.get("status", "ok"),
         "error": selected.get("error"),
         "duration_ms": duration_ms,
         "ttft_ms": rounded(Fraction(selected["ttft_ms"])) if selected.get("ttft_ms") is not None else None,
+        "ttft_source": "fixture_claim",
         "decode_tokens_per_s": (
             rounded(Fraction(selected["decode_tokens_per_s"]))
             if selected.get("decode_tokens_per_s") is not None
             else None
         ),
         "completion_tokens": selected.get("completion_tokens", 0),
+        "token_count_source": "fixture_claim",
         "content": selected.get("content"),
         "tool_calls": selected.get("tool_calls") or [],
     }
@@ -855,7 +868,7 @@ def render_probe_html(report: dict[str, Any]) -> str:
          _escape_html(f"{_html_num(ttft['p50'])} / {_html_num(ttft['p95'])} / {_html_num(ttft['mean'])}")],
         [_escape_html("Decode TPS mean / min / max"),
          _escape_html(f"{_html_num(tps['mean'])} / {_html_num(tps['min'])} / {_html_num(tps['max'])}")],
-        [_escape_html("Thermal TPS drop % (first vs last window)"),
+        [_escape_html("TPS change % (thermal causation unverified)"),
          _html_num(tps["tps_drop_pct"])],
         [_escape_html("Peak RSS / Peak PSS (MiB)"),
          _escape_html(f"{_html_num(mem['peak_rss_mib'])} / {_html_num(mem['peak_pss_mib'])}")],
@@ -931,7 +944,7 @@ def build_device_reality_card(
         for metric, rows, field, peak in (
             ("ttft_ms", cases, "ttft_ms", False),
             ("decode_tokens_per_s", cases, "decode_tokens_per_s", False),
-            ("rss_mib", samples, "rss_mib", True),
+            ("rss_mib", samples, "observed_rss_mib", True),
             ("pss_mib", samples, "pss_mib", True),
             ("max_temp_c", samples, "max_temp_c", True),
             ("tool_grammar_error_rate", [c for c in cases if c["tool_call_evaluated"]], "tool_grammar_error", False),
@@ -942,6 +955,10 @@ def build_device_reality_card(
                 "count": len(values),
                 "status": "unavailable" if not values else ("available" if len(values) == len(rows) else "partial"),
             }
+            if metric == "ttft_ms" and values and any(c["ttft_source"] == "response_completion" for c in cases):
+                metrics[metric]["status"] = "estimated"
+            if metric == "decode_tokens_per_s" and values and any(c["decode_token_count_source"] == "emitted_chunks" or c["ttft_source"] == "response_completion" for c in cases):
+                metrics[metric]["status"] = "estimated"
         windows[name] = {"start_ms": start, "end_ms": end, "request_count": len(cases),
                          "successful_request_count": sum(c["status"] == "ok" for c in cases),
                          "telemetry_sample_count": len(samples), "metrics": metrics}
@@ -965,6 +982,8 @@ def build_device_reality_card(
             classifications.append(classification)
     if report["sampling_errors"]:
         classifications.append("sampling_error")
+    if len(report["adb_samples"]) >= MAX_SAMPLES:
+        classifications.append("telemetry_sample_limit_reached")
     if stop_reason:
         classifications.append(stop_reason)
     reached = elapsed_ms >= target and stop_reason is None
@@ -973,7 +992,7 @@ def build_device_reality_card(
     return {
         "schema_version": 1, "report_kind": "DeviceRealityCard", "session_id": meta["session_id"],
         "measurement_status": "complete" if reached and not any(c in classifications for c in
-            ("baseline_partial", "last_window_partial", "sampling_error", "inference_error")) else "partial",
+            ("baseline_partial", "last_window_partial", "sampling_error", "inference_error", "telemetry_sample_limit_reached")) else "partial",
         "quality_verdict": "not_evaluated",
         "session": {"requested_duration_ms": target, "elapsed_ms": elapsed_ms,
                     "overrun_ms": max(Decimal(0), elapsed_ms - target), "timing_source": timing_source,
@@ -983,7 +1002,8 @@ def build_device_reality_card(
         "fixed_configuration": {"model": meta["model"], "concurrency": 1, "suite": meta["suite"],
                                 "suite_sha256": source["suite_sha256"],
                                 "prompts_sha256": hashlib.sha256(report_json(suite_doc["cases"]).encode("utf-8")).hexdigest()},
-        "provenance": {"synthetic_mode": report["provenance"]["contains_mock"],
+        "provenance": {"verification": "unverified", "model_execution": "unverified",
+                       "synthetic_mode": report["provenance"]["contains_mock"],
                        "inference_endpoint": {"kind": inference_kind, "url": source["endpoint"],
                                               "timing_source": timing_source, "placement": "unverified",
                                               "placement_evidence": None},
@@ -1001,6 +1021,8 @@ def build_device_reality_card(
                         "HTTP endpoint placement is unverified; attaching ADB does not prove on-device inference.",
                         "Windows use request completion timestamps; requests completed after target remain in the probe report but are excluded from the windows.",
                         "Memory/temperature values are window peaks; TTFT/TPS and tool grammar error rate are window means.",
+                        "Without endpoint usage.completion_tokens, decode throughput counts emitted chunks and is marked estimated, not measured token TPS.",
+                        "Non-streaming response completion is only an estimate of TTFT/TPS. Card RSS requires TOTAL RSS; legacy snapshot RSS may fall back to PSS/heaps.",
                         "A started request may overrun the target, bounded by its request timeout; telemetry command completion can add time.",
                         "Synthetic replay and local HTTP control tests are not physical thermal or memory-pressure evidence."],
     }
@@ -1059,7 +1081,7 @@ def run_device_probe(
     inherited_session = os.environ.get("DROID_CHAOS_SESSION_ID")
     if inherited_session and session_id is not None and inherited_session != session_id:
         reject("E_ARGUMENT", "--session-id differs from the enclosing lease session", "session_id")
-    effective_session = session_id or inherited_session or f"session-{uuid.uuid4().hex}"
+    effective_session = session_id if session_id is not None else (inherited_session if inherited_session is not None else f"session-{uuid.uuid4().hex}")
     if not isinstance(effective_session, str) or IDENTIFIER.fullmatch(effective_session) is None:
         reject("E_ARGUMENT", "--session-id must be an ASCII identifier (1-128 letters/digits/._-)", "session_id")
 
@@ -1130,7 +1152,7 @@ def run_device_probe(
     sampling_errors: list[dict[str, Any]] = []
     idx = 0
 
-    while idx < len(suite_doc["cases"]) if target_ms is None else session_clock() - session_start_ms < target_ms:
+    while (idx < len(suite_doc["cases"]) if target_ms is None else session_clock() - session_start_ms < target_ms):
         if idx >= 10_000:
             stop_reason = "request_limit_reached"
             break
@@ -1169,7 +1191,7 @@ def run_device_probe(
                 )
             else:
                 assert isinstance(transport, MockAdbTransport)
-                outcome = _invoke_mock_inference(transport, case, idx % len(suite_doc["cases"]))
+                outcome = _invoke_mock_inference(transport, case, idx % len(suite_doc["cases"]), timeout_seconds=timeout_seconds)
             completed_ms = session_clock() - session_start_ms
         finally:
             if poll_thread is not None:
@@ -1234,7 +1256,9 @@ def run_device_probe(
             "started_ms": _decimal_from_number(started_ms),
             "completed_ms": _decimal_from_number(completed_ms),
             "ttft_ms": outcome["ttft_ms"],
+            "ttft_source": outcome.get("ttft_source"),
             "decode_tokens_per_s": outcome["decode_tokens_per_s"],
+            "decode_token_count_source": outcome.get("token_count_source"),
             "completion_tokens": outcome["completion_tokens"],
             "peak_rss_mib": peak_rss,
             "peak_pss_mib": peak_pss,
@@ -1245,7 +1269,8 @@ def run_device_probe(
             "tool_call_error": tc_eval["error"],
             "tool_call_hallucinated": tc_eval["hallucinated"],
             "tool_grammar_error": (tc_eval["error"] in ("malformed_tool_arguments_json", "invalid_tool_arguments", "tool_arguments_not_object")
-                                   if tc_eval["evaluated"] and outcome["status"] == "ok" and tc_eval["actual_name"] is not None else None),
+                                   if tc_eval["evaluated"] and outcome["status"] == "ok" and tc_eval["actual_name"] is not None
+                                   and not str(tc_eval["error"]).startswith("wrong_tool_name:") else None),
             "error_kind": outcome.get("error_kind"),
             "error": outcome.get("error"),
         })
@@ -1281,7 +1306,7 @@ def run_device_probe(
         "model": {"label": effective_model, "revision": effective_quant},
         "runtime": {
             "label": "edgeeval-device-probe",
-            "version": "0.2.0-preview.1",
+            "version": __version__,
         },
         "source": {
             "kind": "synthetic" if source_kind == "mock_simulation" else "imported",

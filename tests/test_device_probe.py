@@ -248,7 +248,8 @@ class DeviceProbeTests(unittest.TestCase):
         report = json.loads((out / "probe-report.json").read_text(encoding="utf-8"), parse_float=Decimal)
         summary = report["summary"]
         self.assertEqual(summary["ok_count"], 3)
-        self.assertEqual(summary["oom_count"], 1)
+        self.assertEqual(summary["oom_count"], 0)
+        self.assertEqual(summary["error_count"], 1)
         self.assertEqual(summary["decode_tokens_per_s"]["tps_drop_pct"], 25)
         self.assertEqual(summary["memory"]["peak_rss_mib"], 380)
         self.assertEqual(summary["memory"]["peak_pss_mib"], 340)
@@ -260,7 +261,8 @@ class DeviceProbeTests(unittest.TestCase):
 
         html = (out / "probe-report.html").read_text(encoding="utf-8")
         self.assertIn("MOCK SIMULATION", html)
-        self.assertIn("LMK / OOM PROCESS KILL DETECTED", html)
+        self.assertIn("PROCESS DISAPPEARED OR RESTARTED", html)
+        self.assertIn("OOM/LMK cause is unverified", html)
         self.assertIn("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'", html)
 
     def test_tool_calling_accuracy_and_hallucination_variants(self):

@@ -504,6 +504,7 @@ def parse_meminfo(stdout: str) -> dict[str, Any]:
     return {
         "no_process_found": no_process,
         "rss_mib": rss_mib,
+        "observed_rss_mib": _kib_to_mib(rss_kib) if rss_kib is not None else None,
         "pss_mib": pss_mib,
         "native_heap_mib": _kib_to_mib(native_kib) if native_kib is not None else None,
         "dalvik_heap_mib": _kib_to_mib(dalvik_kib) if dalvik_kib is not None else None,
@@ -566,6 +567,7 @@ class AdbSampler:
             mem = {
                 "no_process_found": False,
                 "rss_mib": None,
+                "observed_rss_mib": None,
                 "pss_mib": None,
                 "native_heap_mib": None,
                 "dalvik_heap_mib": None,
@@ -614,6 +616,7 @@ class AdbSampler:
                 "session_id": self.session_id,
                 "case_id": case_id,
                 "rss_mib": mem["rss_mib"],
+                "observed_rss_mib": mem["observed_rss_mib"],
                 "pss_mib": mem["pss_mib"],
                 "native_heap_mib": mem["native_heap_mib"],
                 "dalvik_heap_mib": mem["dalvik_heap_mib"],

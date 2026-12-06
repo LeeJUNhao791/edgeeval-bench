@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class _StreamHandler(http.server.BaseHTTPRequestHandler):
     requests = []
     slow = False
+    usage = True
+    streaming = True
 
     def log_message(self, *args):
         pass
@@ -28,6 +30,13 @@ class _StreamHandler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.requests.append(request)
+        if not self.streaming:
+            time.sleep(0.02)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"choices":[{"message":{"content":"ok"}}],"usage":{"completion_tokens":2}}')
+            return
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -43,7 +52,9 @@ class _StreamHandler(http.server.BaseHTTPRequestHandler):
                     time.sleep(0.012)
                     self.wfile.write(("data: " + json.dumps({"choices": [{"delta": {"content": content}}]}) + "\n\n").encode())
                     self.wfile.flush()
-                self.wfile.write(b'data: {"choices":[],"usage":{"completion_tokens":2}}\n\ndata: [DONE]\n\n')
+                if self.usage:
+                    self.wfile.write(b'data: {"choices":[],"usage":{"completion_tokens":2}}\n\n')
+                self.wfile.write(b'data: [DONE]\n\n')
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
@@ -89,9 +100,11 @@ class SustainedProbeTests(unittest.TestCase):
                                 package="com.example.soak", model_id="fixed-model", quant_label="int4",
                                 session_id="session-soak", duration_seconds=300, **kwargs)
 
-    def server(self, slow=False):
+    def server(self, slow=False, usage=True, streaming=True):
         _StreamHandler.requests = []
         _StreamHandler.slow = slow
+        _StreamHandler.usage = usage
+        _StreamHandler.streaming = streaming
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _StreamHandler)
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -154,7 +167,7 @@ class SustainedProbeTests(unittest.TestCase):
         self.fixture_doc["inference_responses"][0]["duration_ms"] = 35000
         self.write_inputs()
         result = run_device_probe(suite_path=self.suite, mock_fixture_path=self.fixture,
-                                  model_id="m", quant_label="q", duration_seconds=60, session_id="partial")
+                                  model_id="m", quant_label="q", duration_seconds=60, session_id="partial", timeout_seconds=60)
         card = result["device_reality_card"]
         self.assertEqual(card["windows"]["first"]["request_count"], 0)
         self.assertEqual(card["windows"]["first"]["metrics"]["ttft_ms"]["value"], None)
@@ -201,10 +214,33 @@ class SustainedProbeTests(unittest.TestCase):
         self.assertEqual(outcome["status"], "error")
         self.assertEqual(outcome["error_kind"], "timeout")
 
+    def test_throughput_without_token_usage_is_explicitly_estimated(self):
+        endpoint = self.server(usage=False)
+        result = run_device_probe(suite_path=self.suite, endpoint=endpoint, duration_seconds=0.16,
+                                  session_id="estimated", model_id="m", quant_label="q")
+        card = result["device_reality_card"]
+        self.assertEqual(card["windows"]["first"]["metrics"]["decode_tokens_per_s"]["status"], "estimated")
+        self.assertEqual(result["probe_report"]["cases"][0]["decode_token_count_source"], "emitted_chunks")
+        self.assertEqual(card["measurement_status"], "partial")
+
+    def test_nonstreaming_ttft_and_pss_fallback_do_not_claim_measurements(self):
+        endpoint = self.server(streaming=False)
+        result = run_device_probe(suite_path=self.suite, endpoint=endpoint, duration_seconds=0.16,
+                                  session_id="json-only", model_id="m", quant_label="q")
+        self.assertEqual(result["device_reality_card"]["windows"]["first"]["metrics"]["ttft_ms"]["status"], "estimated")
+        self.fixture_doc["command_rules"][1]["responses"][0]["stdout"] = "TOTAL PSS: 102400"
+        self.write_inputs()
+        metrics = self.probe()["device_reality_card"]["windows"]["first"]["metrics"]
+        self.assertIsNone(metrics["rss_mib"]["value"])
+        self.assertEqual(metrics["pss_mib"]["value"], 100)
+
     def test_duration_numeric_guards_and_lease_session_propagation(self):
         for bad in (True, float("nan"), float("inf"), -1, 0):
             with self.subTest(bad=bad), self.assertRaises(EdgeEvalError):
                 run_device_probe(suite_path=self.suite, mock_fixture_path=self.fixture, duration_seconds=bad)
+        for bad_id in ("", False, "bad id"):
+            with self.subTest(session_id=bad_id), self.assertRaises(EdgeEvalError):
+                run_device_probe(suite_path=self.suite, mock_fixture_path=self.fixture, session_id=bad_id)
         env = dict(os.environ, DROID_CHAOS_SESSION_ID="lease-session")
         out = self.path / "env"
         result = self.cli("device-probe", "--suite", self.suite, "--mock-fixture", self.fixture,
@@ -214,6 +250,20 @@ class SustainedProbeTests(unittest.TestCase):
         with patch.dict(os.environ, {"DROID_CHAOS_SESSION_ID": "lease-session"}):
             with self.assertRaises(EdgeEvalError):
                 self.probe()
+
+    def test_simulated_timeout_and_zero_clock_stop_are_classified(self):
+        self.fixture_doc["inference_responses"][0]["duration_ms"] = 100000
+        self.write_inputs()
+        card = self.probe()["device_reality_card"]
+        self.assertIn("request_timeout", card["classifications"])
+        self.assertEqual(card["session"]["elapsed_ms"], 300000)
+        self.assertEqual(card["measurement_status"], "partial")
+        self.assertTrue(all(f["session_id"] == "session-soak" for f in card["failures"]))
+        self.fixture_doc["inference_responses"][0]["duration_ms"] = 0
+        self.write_inputs()
+        card = self.probe()["device_reality_card"]
+        self.assertEqual(card["session"]["completion_status"], "incomplete")
+        self.assertIn("no_clock_progress", card["classifications"])
 
 
 if __name__ == "__main__":

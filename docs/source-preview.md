@@ -75,9 +75,9 @@ Open `demo-comparison/report.html` locally. The four synthetic cases show baseli
 
 ## Build and check an exact commit / 按精确提交构建与检查
 
-The current checkout builds a **26-file preview.3 bundle**, including both READMEs, the demo SVG, contribution guide and GitHub contribution templates. Use the builder and checker from the same reviewed commit. This current checker intentionally rejects the published 21-file preview.2 and 18-file preview.1 bundles; use their tagged checkers as described above. No published asset or tagged contract is changed.
+The current checkout builds a **32-file v0.3 candidate bundle**, including the sustained probe/card and its regressions. Use the builder and checker from the same reviewed commit. This checker intentionally rejects older 31/26/21/18-file bundles; use each release's tagged checker. No published asset or tagged contract is changed.
 
-当前源码构建的是**preview.3 的 26 文件包**，包含中英文 README、示意 SVG、贡献指南和 GitHub 贡献模板。构建器与检查器须来自同一个已审查提交；已发布的 preview.2（21 文件）和 preview.1（18 文件）保持原样，仍须使用各自标签中的检查器。
+当前源码构建的是 **v0.3 候选版的 32 文件包**，包含持续探针/结果卡及其回归测试。构建器与检查器须来自同一个已审查提交；旧 31/26/21/18 文件包保持原样，仍须使用各自发布标签中的检查器。
 
 Run from a Git checkout. Replace the SHA below with the exact reviewed **40-character lowercase commit SHA**. A branch, tag, short SHA or dirty working-tree snapshot is not accepted as a source selection.
 
@@ -90,7 +90,7 @@ python scripts/check_source_bundle.py --bundle-dir ../source-preview --output-di
 
 The current builder reads an explicit **26-file** public allowlist from immutable Git blobs. Its matching checker expects that same list. This does not rebuild, modify or replace preview.1 or preview.2. Extra tracked files, untracked files, working-tree edits, `.git`, local reports and history are excluded. Missing allowlisted paths, symlinks and submodules are rejected. Git LF source bytes are intentional even on Windows with CRLF checkout conversion. ZIP entries have the root `edgeeval-bench/`, sorted names, a fixed 1980 timestamp, regular-file mode 0644 and no compression. Executable Git files are also shipped as 0644; invoke scripts with Python.
 
-当前构建器只读取指定提交中明确列出的 26 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。此前发布的 21 文件和 18 文件包均不变。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
+当前构建器只读取指定提交中明确列出的 32 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。此前发布的 21 文件和 18 文件包均不变。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
 
 The new bundle directory contains exactly:
 
