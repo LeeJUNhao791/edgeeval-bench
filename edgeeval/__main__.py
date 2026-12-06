@@ -115,6 +115,8 @@ def main(argv=None):
     probe.add_argument("--quant", help="Quantization label")
     probe.add_argument("--device", help="Device label")
     probe.add_argument("--run-id", help="Optional explicit ASCII run_id")
+    probe.add_argument("--session-id", help="Shared ASCII session ID (defaults to DROID_CHAOS_SESSION_ID or a generated ID)")
+    probe.add_argument("--duration-seconds", type=_parse_timeout_seconds, help="Repeat the fixed suite for this monotonic duration; first/last windows are min(30s, duration/2)")
     probe.add_argument("--timeout-seconds", type=_parse_timeout_seconds, default=30.0)
     probe.add_argument("--sample-interval-ms", type=_parse_sample_interval_ms, default=250)
     try:
@@ -142,14 +144,20 @@ def main(argv=None):
                 run_id=args.run_id,
                 timeout_seconds=args.timeout_seconds,
                 sample_interval_ms=args.sample_interval_ms,
+                duration_seconds=args.duration_seconds,
+                session_id=args.session_id,
             )
+            files = [
+                ("snapshot.json", probe_out["snapshot_text"]),
+                ("probe-report.json", probe_out["probe_report_text"]),
+                ("probe-report.html", probe_out["probe_html_text"]),
+            ]
+            if args.duration_seconds is not None:
+                files.extend((("device-reality-card.json", probe_out["device_reality_card_text"]),
+                              ("device-reality-card.html", probe_out["device_reality_html_text"])))
             out_dir = _write_output_files(
                 args.out,
-                (
-                    ("snapshot.json", probe_out["snapshot_text"]),
-                    ("probe-report.json", probe_out["probe_report_text"]),
-                    ("probe-report.html", probe_out["probe_html_text"]),
-                ),
+                files,
             )
             prov_src = probe_out["probe_report"]["provenance"]["source"]
             result = dict(
@@ -161,7 +169,12 @@ def main(argv=None):
                 source_kind=prov_src["kind"],
                 timing_source=prov_src["timing_source"],
                 lmk_detected=probe_out["probe_report"]["summary"]["lmk_detected"],
+                session_id=probe_out["probe_report"]["run_metadata"]["session_id"],
             )
+            if args.duration_seconds is not None:
+                result.update(device_reality_card_json=str(out_dir / "device-reality-card.json"),
+                              device_reality_card_html=str(out_dir / "device-reality-card.html"),
+                              measurement_status=probe_out["device_reality_card"]["measurement_status"])
         else:
             baseline, binfo = read_run(args.baseline)
             candidate, cinfo = read_run(args.candidate)

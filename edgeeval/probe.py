@@ -9,6 +9,8 @@ import html
 import http.client
 import ipaddress
 import json
+import math
+import os
 from pathlib import Path
 import re
 import socket
@@ -16,6 +18,7 @@ import threading
 import time
 from typing import Any
 import urllib.parse
+import uuid
 
 from .adb_sampler import (
     AdbSampler,
@@ -42,6 +45,7 @@ PROBE_LIMITATIONS = {
         "Single-stream (concurrency=1) HTTP endpoint + ADB dumpsys/thermal sampling from target device.",
         "Does not verify NPU/GPU delegate usage, airgap isolation, or statistical significance.",
         "Thermal and memory telemetry reflect periodic ADB snapshots, not kernel-level hardware counters.",
+        "ADB telemetry attachment does not verify inference endpoint placement on the sampled device.",
     ],
     "mock_simulation": [
         "Mock simulation replay only; no real Android device, ADB daemon, or model execution occurred.",
@@ -270,6 +274,8 @@ def _invoke_endpoint(
     conn = conn_cls(endpoint_info["host"], endpoint_info["port"], timeout=timeout_seconds)
 
     t_start_ns = time.monotonic_ns()
+    deadline_reached = threading.Event()
+    deadline_timer: threading.Timer | None = None
     t_first_token_ns: int | None = None
     content_parts: list[str] = []
     tool_calls_map: dict[int, dict[str, Any]] = {}
@@ -277,6 +283,23 @@ def _invoke_endpoint(
     usage_completion_tokens: int | None = None
 
     try:
+        conn.connect()
+        request_socket = conn.sock
+
+        def _stop_request() -> None:
+            deadline_reached.set()
+            if request_socket is not None:
+                try:
+                    request_socket.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+        remaining = timeout_seconds - (time.monotonic_ns() - t_start_ns) / 1_000_000_000
+        if remaining <= 0:
+            raise TimeoutError("request_timeout")
+        deadline_timer = threading.Timer(remaining, _stop_request)
+        deadline_timer.daemon = True
+        deadline_timer.start()
         conn.request("POST", endpoint_info["path"], body=body, headers=headers)
         resp = conn.getresponse()
         if resp.status >= 400:
@@ -284,6 +307,7 @@ def _invoke_endpoint(
             t_end_ns = time.monotonic_ns()
             return {
                 "status": "error",
+                "error_kind": "http_error",
                 "error": f"HTTP {resp.status}: {err_body or resp.reason}",
                 "duration_ms": _decimal_from_ns(t_end_ns - t_start_ns),
                 "ttft_ms": None,
@@ -406,6 +430,8 @@ def _invoke_endpoint(
             if chunk_tokens > 0:
                 t_first_token_ns = t_end_ns
 
+        if deadline_reached.is_set():
+            raise TimeoutError("request_timeout")
         completion_tokens = usage_completion_tokens if usage_completion_tokens is not None else chunk_tokens
         total_ns = max(t_end_ns - t_start_ns, 0)
         ttft_ns = max((t_first_token_ns - t_start_ns) if t_first_token_ns is not None else total_ns, 0)
@@ -445,6 +471,7 @@ def _invoke_endpoint(
         t_end_ns = time.monotonic_ns()
         return {
             "status": "error",
+            "error_kind": "timeout" if deadline_reached.is_set() or isinstance(exc, TimeoutError) else "transport_error",
             "error": f"Endpoint transport failure: {exc}",
             "duration_ms": _decimal_from_ns(t_end_ns - t_start_ns),
             "ttft_ms": None,
@@ -454,6 +481,8 @@ def _invoke_endpoint(
             "tool_calls": [],
         }
     finally:
+        if deadline_timer is not None:
+            deadline_timer.cancel()
         conn.close()
 
 
@@ -792,8 +821,8 @@ def render_probe_html(report: dict[str, Any]) -> str:
 
     if summary["lmk_detected"]:
         sections.append(
-            "<div class='banner danger'><strong>LMK / OOM PROCESS KILL DETECTED</strong><br>"
-            "Target package process disappeared or restarted during single-stream inference.</div>"
+            "<div class='banner danger'><strong>PROCESS DISAPPEARED OR RESTARTED</strong><br>"
+            "PID observation only; OOM/LMK cause is unverified without crash logs.</div>"
         )
 
     sections.append("<h2>Provenance &amp; Configuration</h2>")
@@ -832,7 +861,7 @@ def render_probe_html(report: dict[str, Any]) -> str:
          _escape_html(f"{_html_num(mem['peak_rss_mib'])} / {_html_num(mem['peak_pss_mib'])}")],
         [_escape_html("Thermal max / min (°C)"),
          _escape_html(f"{_html_num(therm['max_temp_c'])} / {_html_num(therm['min_temp_c'])}")],
-        [_escape_html("LMK / OOM detected"), _escape_html(summary["lmk_detected"])],
+        [_escape_html("Process disappeared/restarted (legacy lmk_detected flag)"), _escape_html(summary["lmk_detected"])],
         [_escape_html("Tool calling (pass / eval / accuracy)"),
          _escape_html(f"{tc['passed_cases']} / {tc['evaluated_cases']} ({_html_num(tc['accuracy_rate'])})")],
         [_escape_html("Tool hallucinations (count / rate)"),
@@ -884,6 +913,118 @@ def render_probe_html(report: dict[str, Any]) -> str:
     )
 
 
+def build_device_reality_card(
+    report: dict[str, Any], suite_doc: dict[str, Any], *, target_ms: float, elapsed_ms: Decimal,
+    timing_source: str, stop_reason: str | None, timeout_seconds: float,
+) -> dict[str, Any]:
+    """Summarize fixed time windows without treating missing evidence as a pass."""
+    target = _decimal_from_number(target_ms)
+    width = min(Decimal(30_000), target / 2)
+    source = report["provenance"]["source"]
+    meta = report["run_metadata"]
+    windows = {}
+    for name, start, end in (("first", Decimal(0), width), ("last", target - width, target)):
+        cases = [c for c in report["cases"] if (start < c["completed_ms"] <= end or
+                                                name == "first" and c["completed_ms"] == 0)]
+        samples = [s for s in report["adb_samples"] if start <= s["session_elapsed_ms"] <= end]
+        metrics = {}
+        for metric, rows, field, peak in (
+            ("ttft_ms", cases, "ttft_ms", False),
+            ("decode_tokens_per_s", cases, "decode_tokens_per_s", False),
+            ("rss_mib", samples, "rss_mib", True),
+            ("pss_mib", samples, "pss_mib", True),
+            ("max_temp_c", samples, "max_temp_c", True),
+            ("tool_grammar_error_rate", [c for c in cases if c["tool_call_evaluated"]], "tool_grammar_error", False),
+        ):
+            values = [r[field] for r in rows if r[field] is not None and (field not in ("ttft_ms", "decode_tokens_per_s") or r["status"] == "ok")]
+            metrics[metric] = {
+                "value": (max(values) if peak else rounded(sum((Fraction(v) for v in values), Fraction()) / len(values))) if values else None,
+                "count": len(values),
+                "status": "unavailable" if not values else ("available" if len(values) == len(rows) else "partial"),
+            }
+        windows[name] = {"start_ms": start, "end_ms": end, "request_count": len(cases),
+                         "successful_request_count": sum(c["status"] == "ok" for c in cases),
+                         "telemetry_sample_count": len(samples), "metrics": metrics}
+
+    classifications = []
+    for name in ("first", "last"):
+        if any(m["status"] != "available" for m in windows[name]["metrics"].values()):
+            classifications.append("baseline_partial" if name == "first" else "last_window_partial")
+    if any(w["metrics"]["max_temp_c"]["value"] is None for w in windows.values()):
+        classifications.append("missing_thermal")
+    if any(w["metrics"][k]["value"] is None for w in windows.values() for k in ("rss_mib", "pss_mib")):
+        classifications.append("missing_memory")
+    if any(c["tool_grammar_error"] for c in report["cases"]):
+        classifications.append("tool_grammar_error")
+    if any(c["error_kind"] == "timeout" for c in report["cases"]):
+        classifications.append("request_timeout")
+    if any(c["status"] != "ok" for c in report["cases"]):
+        classifications.append("inference_error")
+    for state, classification in (("missing", "process_gone"), ("restarted", "process_restarted")):
+        if any(s["process_state"] == state for s in report["adb_samples"]):
+            classifications.append(classification)
+    if report["sampling_errors"]:
+        classifications.append("sampling_error")
+    if stop_reason:
+        classifications.append(stop_reason)
+    reached = elapsed_ms >= target and stop_reason is None
+    inference_kind = "http_endpoint" if source["endpoint"] else "mock_inference"
+    telemetry_kind = source["kind"] if source["adb_attached"] else "unavailable"
+    return {
+        "schema_version": 1, "report_kind": "DeviceRealityCard", "session_id": meta["session_id"],
+        "measurement_status": "complete" if reached and not any(c in classifications for c in
+            ("baseline_partial", "last_window_partial", "sampling_error", "inference_error")) else "partial",
+        "quality_verdict": "not_evaluated",
+        "session": {"requested_duration_ms": target, "elapsed_ms": elapsed_ms,
+                    "overrun_ms": max(Decimal(0), elapsed_ms - target), "timing_source": timing_source,
+                    "request_timeout_seconds": _decimal_from_number(timeout_seconds), "window_ms": width,
+                    "completion_status": ("duration_reached_with_overrun" if elapsed_ms > target else "duration_reached") if reached else "incomplete",
+                    "stop_reason": stop_reason, "request_count": len(report["cases"])},
+        "fixed_configuration": {"model": meta["model"], "concurrency": 1, "suite": meta["suite"],
+                                "suite_sha256": source["suite_sha256"],
+                                "prompts_sha256": hashlib.sha256(report_json(suite_doc["cases"]).encode("utf-8")).hexdigest()},
+        "provenance": {"synthetic_mode": report["provenance"]["contains_mock"],
+                       "inference_endpoint": {"kind": inference_kind, "url": source["endpoint"],
+                                              "timing_source": timing_source, "placement": "unverified",
+                                              "placement_evidence": None},
+                       "telemetry": {"kind": telemetry_kind, "timing_source": source["timing_source"] if source["adb_attached"] else None,
+                                     "serial": source["adb_serial"], "package": source["package"]},
+                       "metric_sources": {"ttft_ms": inference_kind, "decode_tokens_per_s": inference_kind,
+                                          "tool_grammar_error_rate": inference_kind, "rss_mib": telemetry_kind,
+                                          "pss_mib": telemetry_kind, "max_temp_c": telemetry_kind}},
+        "windows": windows, "classifications": classifications,
+        "oom": {"detected": None, "status": "unverified", "reason": "PID disappearance/restart alone does not prove OOM or LMK; crash logs are not collected by this probe."},
+        "failures": [{"session_id": c["session_id"], "turn_index": c["turn_index"], "case_id": c["case_id"],
+                      "kind": c["error_kind"] or "inference_error", "error": c["error"]}
+                     for c in report["cases"] if c["status"] != "ok"] + report["sampling_errors"],
+        "limitations": ["Observation only: no automatic thermal, quality, or hardware acceptance verdict.",
+                        "HTTP endpoint placement is unverified; attaching ADB does not prove on-device inference.",
+                        "Windows use request completion timestamps; requests completed after target remain in the probe report but are excluded from the windows.",
+                        "Memory/temperature values are window peaks; TTFT/TPS and tool grammar error rate are window means.",
+                        "A started request may overrun the target, bounded by its request timeout; telemetry command completion can add time.",
+                        "Synthetic replay and local HTTP control tests are not physical thermal or memory-pressure evidence."],
+    }
+
+
+def render_device_reality_html(card: dict[str, Any]) -> str:
+    """Render the same measured coverage as safe offline HTML."""
+    rows = []
+    for metric in card["windows"]["first"]["metrics"]:
+        values = [card["windows"][name]["metrics"][metric] for name in ("first", "last")]
+        rows.append([_escape_html(metric)] + [_escape_html(f"{v['value']} ({v['status']}, n={v['count']})") for v in values])
+    metadata = {k: v for k, v in card.items() if k != "windows"}
+    return ("<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+            f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
+            "<title>DeviceRealityCard</title><style>body{font:15px/1.6 system-ui;max-width:1100px;margin:24px auto;padding:16px}"
+            "table{border-collapse:collapse;width:100%}td,th{border:1px solid #aaa;padding:8px;text-align:left}"
+            "pre{white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body><h1>DeviceRealityCard</h1>"
+            "<p>Observation only · 观察结果，不代表设备或热稳定性验收通过。"
+            + (" MOCK SIMULATION / SYNTHETIC TELEMETRY · 模拟数据。" if card["provenance"]["synthetic_mode"] else "")
+            + " Inference endpoint placement: unverified.</p>"
+            + _html_table(["Metric", "First window", "Last window"], rows)
+            + "<pre>" + _escape_html(report_json(metadata)) + "</pre></body></html>\n")
+
+
 def run_device_probe(
     *,
     suite_path: str | Path,
@@ -898,16 +1039,29 @@ def run_device_probe(
     timeout_seconds: float = 30.0,
     sample_interval_ms: int = 250,
     adb_transport: AdbTransport | None = None,
+    duration_seconds: float | None = None,
+    session_id: str | None = None,
 ) -> dict[str, Any]:
     """Execute single-stream (concurrency=1) probe and return snapshot + probe reports."""
     if endpoint is None and mock_fixture_path is None:
         reject("E_ARGUMENT", "Either --endpoint or --mock-fixture is required", "arguments")
     if endpoint is not None and mock_fixture_path is not None:
         reject("E_ARGUMENT", "--endpoint and --mock-fixture are mutually exclusive", "arguments")
-    if not (0 < timeout_seconds <= 3600):
+    if type(timeout_seconds) not in (int, float) or not math.isfinite(timeout_seconds) or not (0 < timeout_seconds <= 3600):
         reject("E_ARGUMENT", "--timeout-seconds must be in (0, 3600]", "timeout_seconds")
-    if not (10 <= sample_interval_ms <= 60_000):
+    if type(sample_interval_ms) is not int or not (10 <= sample_interval_ms <= 60_000):
         reject("E_ARGUMENT", "--sample-interval-ms must be between 10 and 60000", "sample_interval_ms")
+    if duration_seconds is not None:
+        if type(duration_seconds) not in (int, float) or not math.isfinite(duration_seconds) or not 0 < duration_seconds <= 3600:
+            reject("E_ARGUMENT", "--duration-seconds must be finite and in (0, 3600]", "duration_seconds")
+        if model_id is None or quant_label is None:
+            reject("E_ARGUMENT", "Sustained sessions require explicit --model and --quant labels", "arguments")
+    inherited_session = os.environ.get("DROID_CHAOS_SESSION_ID")
+    if inherited_session and session_id is not None and inherited_session != session_id:
+        reject("E_ARGUMENT", "--session-id differs from the enclosing lease session", "session_id")
+    effective_session = session_id or inherited_session or f"session-{uuid.uuid4().hex}"
+    if not isinstance(effective_session, str) or IDENTIFIER.fullmatch(effective_session) is None:
+        reject("E_ARGUMENT", "--session-id must be an ASCII identifier (1-128 letters/digits/._-)", "session_id")
 
     if adb_serial is not None:
         validate_serial(adb_serial)
@@ -940,7 +1094,8 @@ def run_device_probe(
 
     sampler: AdbSampler | None = None
     if transport is not None:
-        sampler = AdbSampler(transport, package=package, timeout_ms=min(int(timeout_seconds * 1000), 10_000))
+        sampler = AdbSampler(transport, package=package, timeout_ms=max(1, min(int(timeout_seconds * 1000), 10_000)),
+                             session_id=effective_session)
         sampler.preflight()
 
     if transport is None:
@@ -966,17 +1121,40 @@ def run_device_probe(
 
     case_reports: list[dict[str, Any]] = []
     snapshot_cases: list[dict[str, Any]] = []
+    # HTTP always uses the host monotonic clock, even with simulated ADB telemetry.
+    session_clock = transport.now_ms if endpoint_info is None and isinstance(transport, MockAdbTransport) else lambda: time.monotonic_ns() / 1_000_000
+    session_timing = "simulated_clock" if endpoint_info is None else "wall_clock"
+    session_start_ms = session_clock()
+    target_ms = duration_seconds * 1000 if duration_seconds is not None else None
+    stop_reason = None
+    sampling_errors: list[dict[str, Any]] = []
+    idx = 0
 
-    for idx, case in enumerate(suite_doc["cases"]):
+    while idx < len(suite_doc["cases"]) if target_ms is None else session_clock() - session_start_ms < target_ms:
+        if idx >= 10_000:
+            stop_reason = "request_limit_reached"
+            break
+        case = suite_doc["cases"][idx % len(suite_doc["cases"])]
         cid = case["case_id"]
+        started_ms = session_clock() - session_start_ms
         case_samples: list[dict[str, Any]] = []
         stop_event = threading.Event()
         poll_thread: threading.Thread | None = None
 
+        def _sample() -> None:
+            assert sampler is not None
+            try:
+                sample = sampler.sample_once(case_id=cid)
+                sample["session_elapsed_ms"] = _decimal_from_number(session_clock() - session_start_ms)
+                case_samples.append(sample)
+            except (EdgeEvalError, OSError) as exc:
+                sampling_errors.append({"session_id": effective_session, "case_id": cid, "error": str(exc)})
+                stop_event.set()
+
         if sampler is not None and transport is not None and transport.execution_mode == "real_adb" and endpoint_info is not None:
             def _poll_loop() -> None:
                 while not stop_event.is_set():
-                    case_samples.append(sampler.sample_once(case_id=cid))
+                    _sample()
                     stop_event.wait(sample_interval_ms / 1000.0)
             poll_thread = threading.Thread(target=_poll_loop, daemon=True)
             poll_thread.start()
@@ -991,21 +1169,22 @@ def run_device_probe(
                 )
             else:
                 assert isinstance(transport, MockAdbTransport)
-                outcome = _invoke_mock_inference(transport, case, idx)
+                outcome = _invoke_mock_inference(transport, case, idx % len(suite_doc["cases"]))
+            completed_ms = session_clock() - session_start_ms
         finally:
             if poll_thread is not None:
                 stop_event.set()
-                poll_thread.join(timeout=2.0)
+                poll_thread.join()
 
-        if sampler is not None:
-            case_samples.append(sampler.sample_once(case_id=cid))
+        if sampler is not None and poll_thread is None:
+            _sample()
 
         case_lmk = any(s["lmk_detected"] for s in case_samples)
         status = outcome["status"]
-        if case_lmk and status != "ok":
-            status = "oom"
-        elif case_lmk and status == "ok" and sampler is not None and sampler.last_pid is None:
-            status = "oom"
+        if case_lmk and sampler is not None and sampler.last_pid is None and status == "ok":
+            status = "error"
+            outcome["error"] = "Target process missing; cause unverified"
+            outcome["error_kind"] = "process_gone"
 
         rss_vals = [s["rss_mib"] for s in case_samples if s["rss_mib"] is not None]
         pss_vals = [s["pss_mib"] for s in case_samples if s["pss_mib"] is not None]
@@ -1037,7 +1216,7 @@ def run_device_probe(
             snap_metrics["peak_rss_mib"] = peak_rss
 
         snap_case: dict[str, Any] = {
-            "case_id": cid,
+            "case_id": cid if target_ms is None else f"turn-{idx + 1:05d}",
             "status": status,
             "expected": snap_expected,
             "metrics": snap_metrics,
@@ -1047,10 +1226,13 @@ def run_device_probe(
         snapshot_cases.append(snap_case)
 
         case_reports.append({
+            "session_id": effective_session,
             "case_id": cid,
             "turn_index": idx + 1,
             "status": status,
             "duration_ms": outcome["duration_ms"],
+            "started_ms": _decimal_from_number(started_ms),
+            "completed_ms": _decimal_from_number(completed_ms),
             "ttft_ms": outcome["ttft_ms"],
             "decode_tokens_per_s": outcome["decode_tokens_per_s"],
             "completion_tokens": outcome["completion_tokens"],
@@ -1062,8 +1244,17 @@ def run_device_probe(
             "tool_call_pass": tc_eval["pass"],
             "tool_call_error": tc_eval["error"],
             "tool_call_hallucinated": tc_eval["hallucinated"],
+            "tool_grammar_error": (tc_eval["error"] in ("malformed_tool_arguments_json", "invalid_tool_arguments", "tool_arguments_not_object")
+                                   if tc_eval["evaluated"] and outcome["status"] == "ok" and tc_eval["actual_name"] is not None else None),
+            "error_kind": outcome.get("error_kind"),
             "error": outcome.get("error"),
         })
+        idx += 1
+        if target_ms is not None and session_clock() <= session_start_ms + started_ms:
+            stop_reason = "no_clock_progress"
+            break
+
+    elapsed_ms = _decimal_from_number(session_clock() - session_start_ms)
 
     # Compute deterministic run_id if not provided
     results_digest = hashlib.sha256(
@@ -1146,6 +1337,7 @@ def run_device_probe(
             "limitations": PROBE_LIMITATIONS[source_kind],
         },
         "run_metadata": {
+            "session_id": effective_session,
             "run_id": effective_run_id,
             "concurrency": 1,
             "suite": suite_doc["suite"],
@@ -1196,15 +1388,23 @@ def run_device_probe(
         },
         "cases": case_reports,
         "adb_samples": all_samples,
+        "sampling_errors": sampling_errors,
     }
 
     probe_report_text = report_json(probe_report) + "\n"
     probe_html_text = render_probe_html(probe_report)
 
-    return {
+    result = {
         "snapshot": snapshot,
         "snapshot_text": snapshot_text,
         "probe_report": probe_report,
         "probe_report_text": probe_report_text,
         "probe_html_text": probe_html_text,
     }
+    if target_ms is not None:
+        card = build_device_reality_card(probe_report, suite_doc, target_ms=target_ms, elapsed_ms=elapsed_ms,
+                                        timing_source=session_timing, stop_reason=stop_reason,
+                                        timeout_seconds=timeout_seconds)
+        result.update(device_reality_card=card, device_reality_card_text=report_json(card) + "\n",
+                      device_reality_html_text=render_device_reality_html(card))
+    return result
