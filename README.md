@@ -120,6 +120,8 @@ The supplied fixture deliberately contains failures; expect a **partial** card. 
 - Fixed first/last time windows have width `min(30s, duration/2)`. Requests belong by completion time; those completing after target remain in the detailed report and are excluded from windows. TTFT/TPS and tool JSON grammar error rate use means; memory/temperature use peaks. Each metric shows count and `available`/`partial`/`estimated`/`unavailable`; missing values stay `null`. Empty/incomplete first windows are `baseline_partial`. Grammar rate checks JSON object syntax; missing tools remain unavailable and semantic/schema compliance stays in the existing tool-call report.
 - The card classifies missing thermal/memory, tool grammar errors, timeouts and process disappearance/restart. It never automatically accepts thermal stability or infers OOM. A 10,000-request cap and a non-advancing simulated clock stop with explicit incomplete status. Telemetry retains the existing bounded 2,000-sample limit.
 
+Snapshot v1 keeps its 16 MiB limit. The probe counts serialized case bytes incrementally and validates the final UTF-8 snapshot including metadata/newline before writing. If repeated turns exceed that budget, it fails with `E_LIMIT` (exit `2`), with no new output directory or success/card result. An enclosing droid-chaos lease still retains the child error/session ID and its cleanup report; expected/actual fields are never truncated to fit.
+
 Existing `gate` still checks compatible Snapshot v1 data with explicit limits. Sustained snapshots use session-independent turn IDs; require identical case/expected sets and different run IDs. For example, after producing `mock-soak-b` with the same fixed inputs and `--run-id mock-soak-b`:
 
 ```sh

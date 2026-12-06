@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from edgeeval.core import EdgeEvalError
+from edgeeval.core import EdgeEvalError, MAX_BYTES
 from edgeeval.probe import _invoke_endpoint, run_device_probe, validate_endpoint_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -296,6 +296,37 @@ class SustainedProbeTests(unittest.TestCase):
         card = self.probe()["device_reality_card"]
         self.assertEqual(card["session"]["completion_status"], "incomplete")
         self.assertIn("no_clock_progress", card["classifications"])
+
+    def test_repeated_snapshot_budget_fails_before_output_but_one_pass_is_valid(self):
+        self.suite_doc["cases"][0]["expected"] = "x" * 9000
+        self.fixture_doc["inference_responses"][0]["duration_ms"] = 100
+        self.write_inputs()
+        args = ["device-probe", "--suite", self.suite, "--mock-fixture", self.fixture,
+                "--package", "com.example.soak", "--model", "fixed-model", "--quant", "int4",
+                "--session-id", "snapshot-budget"]
+        single_out = self.path / "single-pass"
+        single = self.cli(*args, "--out", single_out)
+        self.assertEqual(single.returncode, 0, single.stderr)
+        self.assertLess((single_out / "snapshot.json").stat().st_size, MAX_BYTES)
+        validated = self.cli("validate", single_out / "snapshot.json")
+        self.assertEqual(validated.returncode, 0, validated.stderr)
+
+        sustained_out = self.path / "too-large"
+        result = self.cli(*args, "--duration-seconds", "300", "--out", sustained_out)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, "")
+        error = json.loads(result.stderr)
+        self.assertEqual(error["error"]["code"], "E_LIMIT")
+        self.assertEqual(error["error"]["location"], "snapshot")
+        self.assertEqual(error["session_id"], "snapshot-budget")
+        self.assertFalse(sustained_out.exists())
+
+    def test_snapshot_budget_also_counts_final_metadata_and_newline(self):
+        with patch("edgeeval.probe.MAX_BYTES", 512), self.assertRaises(EdgeEvalError) as ctx:
+            run_device_probe(suite_path=self.suite, mock_fixture_path=self.fixture,
+                             model_id="m", quant_label="q", session_id="metadata-budget")
+        self.assertEqual(ctx.exception.code, "E_LIMIT")
+        self.assertEqual(ctx.exception.location, "snapshot")
 
 
 if __name__ == "__main__":

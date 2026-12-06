@@ -35,10 +35,10 @@ from .core import (
     MAX_BYTES,
     EdgeEvalError,
     exact_equal,
+    parse_snapshot,
     parse_strict_json,
     reject,
     rounded,
-    validate as validate_snapshot,
 )
 from .report import CSP, report_json
 
@@ -1150,6 +1150,7 @@ def run_device_probe(
 
     case_reports: list[dict[str, Any]] = []
     snapshot_cases: list[dict[str, Any]] = []
+    snapshot_case_bytes = 2  # JSON array brackets; case bytes and commas are counted incrementally.
     # HTTP always uses the host monotonic clock, even with simulated ADB telemetry.
     session_clock = transport.now_ms if endpoint_info is None and isinstance(transport, MockAdbTransport) else lambda: time.monotonic_ns() / 1_000_000
     session_timing = "simulated_clock" if endpoint_info is None else "wall_clock"
@@ -1252,6 +1253,9 @@ def run_device_probe(
         }
         if status == "ok":
             snap_case["actual"] = _resolve_actual_for_snapshot(case, outcome, tc_eval)
+        snapshot_case_bytes += len(report_json(snap_case).encode("utf-8")) + bool(snapshot_cases)
+        if snapshot_case_bytes > MAX_BYTES:
+            reject("E_LIMIT", "Probe snapshot cases exceed the 16 MiB output budget; no artifacts were written", "snapshot")
         snapshot_cases.append(snap_case)
 
         case_reports.append({
@@ -1324,9 +1328,12 @@ def run_device_probe(
         },
         "cases": snapshot_cases,
     }
-    validate_snapshot(snapshot)
     snapshot_text = report_json(snapshot) + "\n"
-    snapshot_sha256 = hashlib.sha256(snapshot_text.encode("utf-8")).hexdigest()
+    snapshot_bytes = snapshot_text.encode("utf-8")
+    if len(snapshot_bytes) > MAX_BYTES:
+        reject("E_LIMIT", "Probe snapshot including metadata exceeds 16 MiB; no artifacts were written", "snapshot")
+    parse_snapshot(snapshot_bytes, "snapshot")
+    snapshot_sha256 = hashlib.sha256(snapshot_bytes).hexdigest()
 
     # Summaries
     ok_cases = [c for c in case_reports if c["status"] == "ok"]

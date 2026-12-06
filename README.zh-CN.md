@@ -120,6 +120,8 @@ python -B -m edgeeval validate mock-soak-a/snapshot.json
 - 首尾窗口固定为 `min(30 秒, 总时长/2)`，按请求完成时间归属；目标时间之后完成的请求保留在详细报告中，不计入窗口。TTFT/TPS 与工具 JSON 语法错误率取均值，内存/温度取峰值。每项带计数和 `available`/`partial`/`estimated`/`unavailable`，缺失值保持 `null`；首窗口缺失标为 `baseline_partial`。语法率只检查 JSON 对象语法，缺失工具调用保持未测；语义与 schema 合规仍看原有工具调用报告。
 - 结果卡分类缺温度/内存、工具语法错误、超时和进程消失/重启，不自动判定热稳定性通过，也不推断 OOM。最多 10,000 次请求，模拟时钟不推进会明确停止并标为不完整；遥测保留原有 2,000 条上限。
 
+Snapshot v1 保持 16 MiB 上限。探针逐次累计序列化用例的字节，并在写出前校验包含元数据/换行的最终 UTF-8 快照。重复请求超出预算时返回 `E_LIMIT`（退出 `2`），不创建新输出目录，也不输出成功结果或结果卡；外层 droid-chaos 租约仍保留子命令错误、会话 ID 与清理报告，不会通过截断 expected/actual 字段塞进预算。
+
 原 `gate` 仍按明确阈值比较兼容 Snapshot v1。持续会话用不含 session ID 的 turn ID；需要用例/预期集合相同、run ID 不同。先用相同固定输入与 `--run-id mock-soak-b` 生成 `mock-soak-b` 后，可运行：
 
 ```sh
