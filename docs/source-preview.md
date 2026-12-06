@@ -75,9 +75,9 @@ Open `demo-comparison/report.html` locally. The four synthetic cases show baseli
 
 ## Build and check an exact commit / 按精确提交构建与检查
 
-The current checkout builds a **32-file v0.3 candidate bundle**, including the sustained probe/card and its regressions. Use the builder and checker from the same reviewed commit. This checker intentionally rejects older 31/26/21/18-file bundles; use each release's tagged checker. No published asset or tagged contract is changed.
+The current checkout builds a **33-file v0.3 candidate bundle**, including the sustained probe/card and its regressions. Use the builder and checker from the same reviewed commit. This checker intentionally rejects older 32/26/21/18-file bundles; use each release's tagged checker. No published asset or tagged contract is changed.
 
-当前源码构建的是 **v0.3 候选版的 32 文件包**，包含持续探针/结果卡及其回归测试。构建器与检查器须来自同一个已审查提交；旧 31/26/21/18 文件包保持原样，仍须使用各自发布标签中的检查器。
+当前源码构建的是 **v0.3 候选版的 33 文件包**，包含持续探针/结果卡及其回归测试。构建器与检查器须来自同一个已审查提交；旧 32/26/21/18 文件包保持原样，仍须使用各自发布标签中的检查器。
 
 Run from a Git checkout. Replace the SHA below with the exact reviewed **40-character lowercase commit SHA**. A branch, tag, short SHA or dirty working-tree snapshot is not accepted as a source selection.
 
@@ -88,9 +88,9 @@ python scripts/check_source_bundle.py --bundle-dir ../source-preview --output-di
 
 在 Git 工作区根目录运行，先将示例 SHA 换成实际审查过的完整提交 SHA。两个输出目标都必须是新目录，父目录须已存在。构建目录必须位于源码工作区之外；检查器的输出不能与包目录重叠。失败后可能留下部分新产物，不会删除或覆盖旧文件，重试须换新目录。
 
-The current builder reads an explicit **26-file** public allowlist from immutable Git blobs. Its matching checker expects that same list. This does not rebuild, modify or replace preview.1 or preview.2. Extra tracked files, untracked files, working-tree edits, `.git`, local reports and history are excluded. Missing allowlisted paths, symlinks and submodules are rejected. Git LF source bytes are intentional even on Windows with CRLF checkout conversion. ZIP entries have the root `edgeeval-bench/`, sorted names, a fixed 1980 timestamp, regular-file mode 0644 and no compression. Executable Git files are also shipped as 0644; invoke scripts with Python.
+The current builder reads an explicit **33-file** public allowlist from immutable Git blobs. Its matching checker expects that same list. This does not rebuild, modify or replace earlier releases. Extra tracked files, untracked files, working-tree edits, `.git`, local reports and history are excluded. Missing allowlisted paths, symlinks and submodules are rejected. Git LF source bytes are intentional even on Windows with CRLF checkout conversion. ZIP entries have the root `edgeeval-bench/`, sorted names, a fixed 1980 timestamp, regular-file mode 0644 and no compression. Executable Git files are also shipped as 0644; invoke scripts with Python.
 
-当前构建器只读取指定提交中明确列出的 32 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。此前发布的 21 文件和 18 文件包均不变。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
+当前构建器只读取指定提交中明确列出的 33 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。此前发布的 21 文件和 18 文件包均不变。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
 
 The new bundle directory contains exactly:
 

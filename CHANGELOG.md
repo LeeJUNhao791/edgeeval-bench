@@ -5,7 +5,7 @@
 - Extend the existing single-stream probe with bounded monotonic sustained sessions, fixed request metadata, shared session IDs and first/last time-window coverage. Add create-only DeviceRealityCard JSON and escaped zero-script HTML while preserving Snapshot v1 and one-pass output.
 - Separate inference endpoint placement (unverified), inference clock, telemetry source and synthetic mode. Keep absent metrics null; classify partial baselines, missing thermal/memory, grammar errors, request timeouts and process loss. Mark chunk-based/non-streaming timing estimates; card RSS requires an actual TOTAL RSS field.
 - Correct the former PID-loss inference: the legacy `lmk_detected` flag records process disappearance/restart, without claiming OOM or thermal causation. Requests have a total timeout, including slow-drip streams; actual target overrun remains visible.
-- Include sustained regressions in the matching 32-file source allowlists. Software replay/local HTTP tests do not establish physical thermal stability, on-phone inference or bounded memory-pressure behavior.
+- Include sustained regressions in the matching 33-file source allowlists. Software replay/local HTTP tests do not establish physical thermal stability, on-phone inference or bounded memory-pressure behavior.
 
 ## [v0.2.0-preview.1] - 2026-12-03
 
