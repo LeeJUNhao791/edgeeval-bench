@@ -504,6 +504,7 @@ def parse_meminfo(stdout: str) -> dict[str, Any]:
     return {
         "no_process_found": no_process,
         "rss_mib": rss_mib,
+        "observed_rss_mib": _kib_to_mib(rss_kib) if rss_kib is not None else None,
         "pss_mib": pss_mib,
         "native_heap_mib": _kib_to_mib(native_kib) if native_kib is not None else None,
         "dalvik_heap_mib": _kib_to_mib(dalvik_kib) if dalvik_kib is not None else None,
@@ -535,10 +536,12 @@ def parse_pidof(stdout: str, returncode: int) -> tuple[str, ...]:
 class AdbSampler:
     """Samples memory, thermal zones, and process liveness over an AdbTransport."""
 
-    def __init__(self, transport: AdbTransport, *, package: str | None = None, timeout_ms: int = 5000) -> None:
+    def __init__(self, transport: AdbTransport, *, package: str | None = None, timeout_ms: int = 5000,
+                 session_id: str | None = None) -> None:
         self.transport = transport
         self.package = validate_package(package) if package is not None else None
         self.timeout_ms = timeout_ms
+        self.session_id = session_id
         self._lock = threading.Lock()
         self.initial_pid: str | None = None
         self.last_pid: str | None = None
@@ -564,33 +567,39 @@ class AdbSampler:
             mem = {
                 "no_process_found": False,
                 "rss_mib": None,
+                "observed_rss_mib": None,
                 "pss_mib": None,
                 "native_heap_mib": None,
                 "dalvik_heap_mib": None,
             }
             pids: tuple[str, ...] = ()
             sample_lmk = False
+            process_state = "unavailable"
 
             if self.package is not None:
                 mem_res = self.transport.run(("shell", "dumpsys", "meminfo", self.package), timeout_ms=self.timeout_ms)
-                if not mem_res.timed_out:
+                if not mem_res.timed_out and mem_res.returncode == 0:
                     mem = parse_meminfo(mem_res.stdout)
 
                 pid_res = self.transport.run(("shell", "pidof", self.package), timeout_ms=self.timeout_ms)
                 if not pid_res.timed_out:
                     pids = parse_pidof(pid_res.stdout, pid_res.returncode)
                     if pids:
+                        process_state = "running"
                         if self.last_pid is not None and pids[0] != self.last_pid:
+                            process_state = "restarted"
                             sample_lmk = True
                             self.lmk_detected = True
                         self.last_pid = pids[0]
                         self.saw_live_process = True
-                    else:
+                    elif pid_res.returncode in (0, 1):
                         if self.saw_live_process or mem["no_process_found"]:
+                            process_state = "missing"
                             sample_lmk = True
                             self.lmk_detected = True
                             self.last_pid = None
                 elif mem["no_process_found"]:
+                    process_state = "missing"
                     sample_lmk = True
                     self.lmk_detected = True
                     self.last_pid = None
@@ -604,13 +613,18 @@ class AdbSampler:
 
             sample = {
                 "timestamp_ms": rounded(Decimal(str(self.transport.now_ms()))),
+                "session_id": self.session_id,
                 "case_id": case_id,
                 "rss_mib": mem["rss_mib"],
+                "observed_rss_mib": mem["observed_rss_mib"],
                 "pss_mib": mem["pss_mib"],
                 "native_heap_mib": mem["native_heap_mib"],
                 "dalvik_heap_mib": mem["dalvik_heap_mib"],
                 "max_temp_c": max_temp,
                 "pid": pids[0] if pids else None,
+                "process_state": process_state,
+                "process_changed": sample_lmk,
+                # Compatibility field: PID change is not proof of an LMK/OOM cause.
                 "lmk_detected": sample_lmk,
             }
             if len(self.samples) < MAX_SAMPLES:

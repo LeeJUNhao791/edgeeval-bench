@@ -98,10 +98,39 @@ python -m edgeeval device-probe \
 
 核心机制与诚实边界：
 - **严格安全护栏**：`--endpoint` 仅允许回环地址（`localhost`、`127.0.0.0/8`、`::1`）且禁止内嵌凭据；`--adb` 使用 `SERIAL_RE` 校验设备序列号（防空白/NUL/`-` 参数注入）并以 `shell=False` 调用 `adb -s <serial>`；`--package` 校验合法 Android 包名；`--out` 拒绝已存在的目录或文件（`E_OUTPUT_EXISTS`，退出码 `2`）。
-- **单并发真实指标**：逐用例记录 `ttft_ms`（首个非空内容或工具调用增量 token 时间）、`decode_tokens_per_s`、总耗时、热衰减 `tps_drop_pct`（末窗口对比首窗口吞吐下降百分比），以及 Tool-Calling 准确率与幻觉检测（`tool_call_pass`、`tool_call_error`、参数缺失/类型错误/幻觉参数/错误工具名）。
-- **ADB 硬件在环采样（`edgeeval/adb_sampler.py`）**：采集 `dumpsys meminfo <pkg>`（解析 `TOTAL PSS` / `TOTAL RSS` / Native & Dalvik Heap → `peak_rss_mib` / `peak_pss_mib`）、尽最大努力读取 `/sys/class/thermal/thermal_zone*/temp`（°C），并通过 `pidof <pkg>` 检测 Android LMK / OOM 杀进程事件（`lmk_detected`）。
+- **逐次指标**：记录 `ttft_ms`（首个非空内容或工具调用增量的时间）、吞吐量、总耗时、多轮 `tps_drop_pct` 和工具调用合规情况。接口不返回 `usage.completion_tokens` 时，只能统计流片段，持续会话结果卡会标为估算；吞吐变化不证明热衰减因果关系。
+- **ADB 采样（`edgeeval/adb_sampler.py`）**：采集 `dumpsys meminfo <pkg>` 的内存字段、尽最大努力读取热区温度（°C），并观测包名对应的 PID。兼容字段 `lmk_detected` 只表示 PID 消失/重启，不证明 OOM/LMK；不会再仅凭 PID 消失把用例改成 `oom`。
 - **诚实溯源**：`probe-report.json` 与无脚本 CSP 加固的 `probe-report.html` 显式区分 `source.kind`（`real_adb` / `mock_simulation` / `http_endpoint`）与 `timing_source`（`wall_clock` / `simulated_clock`），且报告中绝不泄露宿主机绝对路径。
 - **管线无缝衔接**：输出目录中的 `snapshot.json` 严格符合 `schema_version: 1`，可直接输入 `edgeeval validate`、`edgeeval compare` 与 `edgeeval gate`。
+
+## 持续会话与 DeviceRealityCard
+
+增加 `--duration-seconds 300 --model MODEL --quant QUANT`，即可按单并发重复原有固定套件。不传持续时间时，保持原来的单轮、三个文件输出；持续会话另生成 `device-reality-card.json` 与安全离线 HTML。模型/量化标签、套件与提示词哈希、并发数固定。`--session-id` 在采样、逐请求失败和外层 droid-chaos 租约间共享，也可从 `DROID_CHAOS_SESSION_ID` 继承；冲突 ID 会被拒绝。
+
+下面离线命令推进 **300 秒模拟时钟**，不连接设备、不执行模型：
+
+```sh
+python -B -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --model demo-3b --quant int4 --duration-seconds 300 --session-id mock-soak-001 --run-id mock-soak-a --out mock-soak-a
+python -B -m edgeeval validate mock-soak-a/snapshot.json
+```
+
+现有夹具有意包含失败，因此应看到 **partial（测量不完整）**。退出码 `0` 只表示产物生成，`quality_verdict` 恒为 `not_evaluated`。结果卡分开列出推理 HTTP/模拟来源、推理时钟、遥测来源/时钟、是否含合成数据，以及推理端点位置（`unverified`，连接 ADB 不代表模型运行在同一手机上）。
+
+- HTTP 使用宿主机单调时钟，回放明确标为模拟时钟。到达目标后不再发起新请求；已发起请求可超过目标，但受整个请求的 `--timeout-seconds`（默认 30 秒）约束，慢速流也受限。报告记录实际时长、超出时长及完成状态；正在进行的遥测命令也会增加耗时。
+- 首尾窗口固定为 `min(30 秒, 总时长/2)`，按请求完成时间归属；目标时间之后完成的请求保留在详细报告中，不计入窗口。TTFT/TPS 与工具 JSON 语法错误率取均值，内存/温度取峰值。每项带计数和 `available`/`partial`/`estimated`/`unavailable`，缺失值保持 `null`；首窗口缺失标为 `baseline_partial`。语法率只检查 JSON 对象语法，缺失工具调用保持未测；语义与 schema 合规仍看原有工具调用报告。
+- 结果卡分类缺温度/内存、工具语法错误、超时和进程消失/重启，不自动判定热稳定性通过，也不推断 OOM。最多 10,000 次请求，模拟时钟不推进会明确停止并标为不完整；遥测保留原有 2,000 条上限。
+
+Snapshot v1 保持 16 MiB 上限。探针逐次累计序列化用例的字节，并在写出前校验包含元数据/换行的最终 UTF-8 快照。重复请求超出预算时返回 `E_LIMIT`（退出 `2`），不创建新输出目录，也不输出成功结果或结果卡；外层 droid-chaos 租约仍保留子命令错误、会话 ID 与清理报告，不会通过截断 expected/actual 字段塞进预算。
+
+原 `gate` 仍按明确阈值比较兼容 Snapshot v1。持续会话用不含 session ID 的 turn ID；需要用例/预期集合相同、run ID 不同。先用相同固定输入与 `--run-id mock-soak-b` 生成 `mock-soak-b` 后，可运行：
+
+```sh
+python -B -m edgeeval gate mock-soak-a/snapshot.json mock-soak-b/snapshot.json --max-ttft-increase-ms 0 --min-paired-cases 2 --out soak-comparison
+```
+
+这是已有的配对 TTFT 门禁，不是自动热稳定性验收。真实时钟运行的请求数可能不同，此时会拒绝不兼容输入，不会静默丢弃请求。
+
+真机步骤只在未来获得手动启动授权并准备好设备和端点转发后执行；[droid-chaos 租约示例](https://github.com/LeeJUNhao791/droid-chaos/blob/main/README.zh-CN.md#持续会话封装)提供共享 ID、明确源码路径和足够 TTL。仅连接采样器仍不能证明端点在手机上。实际有界 mmap 内存压力应用留待后续；`trim_memory`/杀进程不构成 OOM 压力证明。
 
 ## 范围与边界
 

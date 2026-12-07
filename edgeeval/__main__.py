@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import uuid
 
 from .core import EdgeEvalError, MAX_BYTES, compare, parse_snapshot
 from .gate import evaluate_gate, parse_limit, parse_min_pairs
@@ -19,12 +20,12 @@ class Parser(argparse.ArgumentParser):
         raise EdgeEvalError("E_ARGUMENT", message, "arguments")
 
 
-def _parse_timeout_seconds(token):
+def _parse_timeout_seconds(token, option="timeout-seconds"):
     if re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.[0-9]+)?", token, re.ASCII) is None:
-        raise EdgeEvalError("E_ARGUMENT", "--timeout-seconds must be a finite positive number", "timeout_seconds")
+        raise EdgeEvalError("E_ARGUMENT", f"--{option} must be a finite positive number", option.replace("-", "_"))
     value = float(token)
     if not math.isfinite(value) or not 0 < value <= 3600:
-        raise EdgeEvalError("E_ARGUMENT", "--timeout-seconds must be in (0, 3600]", "timeout_seconds")
+        raise EdgeEvalError("E_ARGUMENT", f"--{option} must be in (0, 3600]", option.replace("-", "_"))
     return value
 
 
@@ -115,10 +116,17 @@ def main(argv=None):
     probe.add_argument("--quant", help="Quantization label")
     probe.add_argument("--device", help="Device label")
     probe.add_argument("--run-id", help="Optional explicit ASCII run_id")
+    probe.add_argument("--session-id", help="Shared ASCII session ID (defaults to DROID_CHAOS_SESSION_ID or a generated ID)")
+    probe.add_argument("--duration-seconds", type=lambda value: _parse_timeout_seconds(value, "duration-seconds"), help="Repeat the fixed suite for this monotonic duration; first/last windows are min(30s, duration/2)")
     probe.add_argument("--timeout-seconds", type=_parse_timeout_seconds, default=30.0)
     probe.add_argument("--sample-interval-ms", type=_parse_sample_interval_ms, default=250)
+    failure_session = os.environ.get("DROID_CHAOS_SESSION_ID")
     try:
         args = parser.parse_args(argv)
+        if args.command == "device-probe":
+            if args.session_id is None:
+                args.session_id = failure_session if failure_session is not None else f"session-{uuid.uuid4().hex}"
+            failure_session = failure_session if failure_session is not None else args.session_id
         if args.command == "gate":
             if all(limit is None for limit in (args.max_accuracy_drop_pp, args.max_ttft_increase_ms, args.max_rss_increase_mib)):
                 parser.error("gate requires at least one explicit regression limit")
@@ -142,14 +150,20 @@ def main(argv=None):
                 run_id=args.run_id,
                 timeout_seconds=args.timeout_seconds,
                 sample_interval_ms=args.sample_interval_ms,
+                duration_seconds=args.duration_seconds,
+                session_id=args.session_id,
             )
+            files = [
+                ("snapshot.json", probe_out["snapshot_text"]),
+                ("probe-report.json", probe_out["probe_report_text"]),
+                ("probe-report.html", probe_out["probe_html_text"]),
+            ]
+            if args.duration_seconds is not None:
+                files.extend((("device-reality-card.json", probe_out["device_reality_card_text"]),
+                              ("device-reality-card.html", probe_out["device_reality_html_text"])))
             out_dir = _write_output_files(
                 args.out,
-                (
-                    ("snapshot.json", probe_out["snapshot_text"]),
-                    ("probe-report.json", probe_out["probe_report_text"]),
-                    ("probe-report.html", probe_out["probe_html_text"]),
-                ),
+                files,
             )
             prov_src = probe_out["probe_report"]["provenance"]["source"]
             result = dict(
@@ -161,7 +175,12 @@ def main(argv=None):
                 source_kind=prov_src["kind"],
                 timing_source=prov_src["timing_source"],
                 lmk_detected=probe_out["probe_report"]["summary"]["lmk_detected"],
+                session_id=probe_out["probe_report"]["run_metadata"]["session_id"],
             )
+            if args.duration_seconds is not None:
+                result.update(device_reality_card_json=str(out_dir / "device-reality-card.json"),
+                              device_reality_card_html=str(out_dir / "device-reality-card.html"),
+                              measurement_status=probe_out["device_reality_card"]["measurement_status"])
         else:
             baseline, binfo = read_run(args.baseline)
             candidate, cinfo = read_run(args.candidate)
@@ -176,7 +195,10 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=True))
         return {"pass": 0, "regression": 3, "insufficient_data": 4}[result["gate_status"]] if args.command == "gate" else 0
     except EdgeEvalError as exc:
-        print(json.dumps(dict(error=dict(code=exc.code, message=exc.message, location=exc.location)), ensure_ascii=True), file=sys.stderr)
+        error = dict(error=dict(code=exc.code, message=exc.message, location=exc.location))
+        if failure_session is not None:
+            error["session_id"] = failure_session
+        print(json.dumps(error, ensure_ascii=True), file=sys.stderr)
         return 1 if exc.code == "E_IO" else 2
     except OSError as exc:
         print(json.dumps(dict(error=dict(code="E_IO", message=str(exc), location="filesystem"))), file=sys.stderr)

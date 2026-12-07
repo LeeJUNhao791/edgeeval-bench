@@ -98,10 +98,39 @@ python -m edgeeval device-probe \
 
 Key guarantees and honest boundaries:
 - **Strict safety guards**: `--endpoint` is restricted to loopback hosts (`localhost`, `127.0.0.0/8`, `::1`) without embedded credentials; `--adb` validates `SERIAL_RE` (no whitespace/NUL/`-` option flags) and invokes `adb -s <serial>` with `shell=False`; `--package` validates strict Android package syntax; `--out` refuses existing directories/files (`E_OUTPUT_EXISTS`, exit `2`).
-- **Measured metrics**: per-case `ttft_ms` (time to first non-empty content or tool-call delta token), `decode_tokens_per_s`, total duration, thermal/multi-turn `tps_drop_pct` (last window vs first window), and tool-calling compliance (`tool_call_pass`, `tool_call_error`, hallucinated args / wrong tool name).
-- **ADB sampling (`edgeeval/adb_sampler.py`)**: samples `dumpsys meminfo <pkg>` (`TOTAL PSS` / `TOTAL RSS` / Native & Dalvik heaps → `peak_rss_mib` / `peak_pss_mib`), best-effort `/sys/class/thermal/thermal_zone*/temp` (°C), and `pidof <pkg>` to detect Android LMK / OOM process kills (`lmk_detected`).
+- **Measured metrics**: per-case `ttft_ms` (time to first non-empty content or tool-call delta), throughput, total duration, multi-turn `tps_drop_pct`, and tool-calling compliance. Without endpoint `usage.completion_tokens`, throughput counts emitted chunks; the sustained card marks that estimate. Throughput changes do not establish thermal causation.
+- **ADB sampling (`edgeeval/adb_sampler.py`)**: samples `dumpsys meminfo <pkg>` (`TOTAL PSS` / `TOTAL RSS` / Native & Dalvik heaps), best-effort thermal zone temperatures (°C), and package PID liveness. The compatibility field `lmk_detected` means only a PID disappeared/restarted; it does not prove OOM/LMK. PID loss no longer changes a case to `oom`.
 - **Honest provenance**: `probe-report.json` and zero-script CSP-hardened `probe-report.html` explicitly distinguish `source.kind` (`real_adb` vs `mock_simulation` vs `http_endpoint`) and `timing_source` (`wall_clock` vs `simulated_clock`), and omit host absolute paths.
 - **Pipeline integration**: `--out/snapshot.json` conforms strictly to `schema_version: 1` and passes `edgeeval validate`, `edgeeval compare`, and `edgeeval gate`.
+
+## Sustained session and DeviceRealityCard
+
+Add `--duration-seconds 300 --model MODEL --quant QUANT` to repeat the unchanged suite sequentially. Omit duration for the original one-pass, three-file output. A sustained run adds `device-reality-card.json` and safe offline `device-reality-card.html`; labels, suite/prompt hashes and concurrency stay fixed. `--session-id` is shared with samples, per-request failures and the enclosing droid-chaos lease through `DROID_CHAOS_SESSION_ID`. Conflicting IDs are rejected.
+
+This offline example advances **300 simulated seconds**, without a device or model:
+
+```sh
+python -B -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --model demo-3b --quant int4 --duration-seconds 300 --session-id mock-soak-001 --run-id mock-soak-a --out mock-soak-a
+python -B -m edgeeval validate mock-soak-a/snapshot.json
+```
+
+The supplied fixture deliberately contains failures; expect a **partial** card. Exit `0` means artifacts were produced, not that performance passed. `quality_verdict` is always `not_evaluated`. Card provenance separately reports HTTP/mock inference, its clock, telemetry source/clock, synthetic mode, and inference placement (`unverified`; ADB attachment does not prove the endpoint runs on that phone).
+
+- The duration uses a monotonic host clock for HTTP, or a labeled simulated clock for replay. No new request starts after the target. A started request has a total `--timeout-seconds` budget (default 30s), including slow streams, and can finish after the session target. Actual elapsed time, overrun and incomplete/complete duration status are recorded. Telemetry command completion can add time.
+- Fixed first/last time windows have width `min(30s, duration/2)`. Requests belong by completion time; those completing after target remain in the detailed report and are excluded from windows. TTFT/TPS and tool JSON grammar error rate use means; memory/temperature use peaks. Each metric shows count and `available`/`partial`/`estimated`/`unavailable`; missing values stay `null`. Empty/incomplete first windows are `baseline_partial`. Grammar rate checks JSON object syntax; missing tools remain unavailable and semantic/schema compliance stays in the existing tool-call report.
+- The card classifies missing thermal/memory, tool grammar errors, timeouts and process disappearance/restart. It never automatically accepts thermal stability or infers OOM. A 10,000-request cap and a non-advancing simulated clock stop with explicit incomplete status. Telemetry retains the existing bounded 2,000-sample limit.
+
+Snapshot v1 keeps its 16 MiB limit. The probe counts serialized case bytes incrementally and validates the final UTF-8 snapshot including metadata/newline before writing. If repeated turns exceed that budget, it fails with `E_LIMIT` (exit `2`), with no new output directory or success/card result. An enclosing droid-chaos lease still retains the child error/session ID and its cleanup report; expected/actual fields are never truncated to fit.
+
+Existing `gate` still checks compatible Snapshot v1 data with explicit limits. Sustained snapshots use session-independent turn IDs; require identical case/expected sets and different run IDs. For example, after producing `mock-soak-b` with the same fixed inputs and `--run-id mock-soak-b`:
+
+```sh
+python -B -m edgeeval gate mock-soak-a/snapshot.json mock-soak-b/snapshot.json --max-ttft-increase-ms 0 --min-paired-cases 2 --out soak-comparison
+```
+
+This is the existing paired TTFT rule, not an automatic sustained thermal acceptance rule. Wall-clock runs can produce different turn counts and are rejected as incompatible rather than silently dropping requests.
+
+For a future physical run, start only after manual device authorization and endpoint/forwarding preparation. The [droid-chaos lease recipe](https://github.com/LeeJUNhao791/droid-chaos#sustained-session-wrapper) uses a shared session ID, explicit source paths and sufficient TTL; connecting a sampler alone still leaves endpoint placement unverified. Actual bounded mmap pressure is deferred; `trim_memory`/process kill are not OOM pressure proof.
 
 ## Scope
 
