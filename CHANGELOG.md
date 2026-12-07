@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — v0.3.0-preview.1 candidate
+## [v0.3.0-preview.1] - 2026-12-07
 
 - Bound repeated Snapshot v1 output incrementally to 16 MiB and self-validate final serialized bytes before writing. Over-budget probes return `E_LIMIT`/exit 2 without emitting invalid snapshots or success/card output.
 - Extend the existing single-stream probe with bounded monotonic sustained sessions, fixed request metadata, shared session IDs and first/last time-window coverage. Add create-only DeviceRealityCard JSON and escaped zero-script HTML while preserving Snapshot v1 and one-pass output.
