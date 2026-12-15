@@ -140,4 +140,4 @@ CI checks standard-library behavior on Windows and Linux with Python 3.11; local
 
 ## Contributing & License
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md). MIT licensed; see [LICENSE](LICENSE).
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CHANGELOG.md](CHANGELOG.md). MIT licensed; see [LICENSE](LICENSE).

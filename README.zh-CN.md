@@ -140,4 +140,4 @@ CI 在 Windows 与 Linux 的 Python 3.11 环境下检查标准库行为；本地
 
 ## 参与贡献与许可证
 
-请参阅 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [CHANGELOG.md](CHANGELOG.md)。本项目基于 [MIT License](LICENSE) 开源。
+请参阅 [CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md) 与 [CHANGELOG.md](CHANGELOG.md)。本项目基于 [MIT License](LICENSE) 开源。
