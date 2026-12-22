@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/LeeJUNhao791/edgeeval-bench?include_prereleases)](https://github.com/LeeJUNhao791/edgeeval-bench/releases)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-基于 Python 3.11+ 标准库的端侧模型评测工具：支持固定 JSON v1 离线严格校验、逐用例对比、自选回归门禁，以及单并发（`concurrency=1`）本地 HTTP/ADB 实机探针（`device-probe`），输出确定性的静态 JSON 与 HTML 报告。
+基于 Python 3.11+ 标准库的端侧模型评测工具：支持固定 JSON v1 离线严格校验、逐用例对比、自选回归门禁、离线工具调用 Schema 与量化漂移门禁（`tool-drift`），以及单并发（`concurrency=1`）本地 HTTP/ADB 实机探针（`device-probe`），输出确定性的静态 JSON 与 HTML 报告。
 
 ![EdgeEval-Bench 15 秒终端实机演示（validate、compare、gate 与 device-probe）](docs/assets/edgeeval-bench-demo.gif)
 
@@ -24,6 +24,8 @@
 python -m edgeeval validate examples/baseline.json
 python -m edgeeval compare examples/baseline.json examples/candidate.json --out demo-comparison
 python -m edgeeval gate examples/baseline.json examples/candidate.json --out demo-gate --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
+python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_traces.jsonl
+python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl --out demo-tool-drift
 python -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --out demo-probe
 python -m edgeeval validate demo-probe/snapshot.json
 python -B -m unittest discover -s tests -v
@@ -33,7 +35,7 @@ python -B -m unittest discover -s tests -v
 
 目标目录必须不存在（空目录也拒绝），父目录必须已存在。重跑时换一个新目录。工具只读输入，不覆盖或删除已有文件；写入失败可能保留部分新产物，错误会说明，重试也须选择新目录。
 
-针对 [v0.3.0-preview.1 源码预发布版](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.3.0-preview.1)，请同时下载对应的 `edgeeval-bench-source.zip`、`manifest.json` 和 `SHA256SUMS`。该 33 文件压缩包包含持续 `device-probe`、Device Reality Card、`gate` 与匹配的源码检查器，ZIP 根目录为 `edgeeval-bench/`。请按 [源码预览说明](docs/source-preview.md) 中的匹配检查器、Windows/Linux 快速启动及私有数据准备流程检查后运行，并参阅 [CHANGELOG.md](CHANGELOG.md) 了解本预览版范围。运行时无需安装；构建源码包与打包测试另需 Git。本预览版以源码 ZIP 分发，不通过 PyPI 或 Python 包形式分发。
+针对 [v0.4.0-preview.1 源码预发布版](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.4.0-preview.1)，请同时下载对应的 `edgeeval-bench-source.zip`、`manifest.json` 和 `SHA256SUMS`。该 44 文件压缩包包含离线 `tool-drift`、持续 `device-probe`、Device Reality Card、`gate` 与匹配的源码检查器，ZIP 根目录为 `edgeeval-bench/`。请按 [源码预览说明](docs/source-preview.md) 中的匹配检查器、Windows/Linux 快速启动及私有数据准备流程检查后运行，并参阅 [CHANGELOG.md](CHANGELOG.md) 了解本预览版范围。运行时无需安装；构建源码包与打包测试另需 Git。本预览版以源码 ZIP 分发，不通过 PyPI 或 Python 包形式分发。
 
 ## 输入约定（v1）
 
@@ -132,9 +134,37 @@ python -B -m edgeeval gate mock-soak-a/snapshot.json mock-soak-b/snapshot.json -
 
 真机步骤只在未来获得手动启动授权并准备好设备和端点转发后执行；[droid-chaos 租约示例](https://github.com/LeeJUNhao791/droid-chaos/blob/main/README.zh-CN.md#持续会话封装)提供共享 ID、明确源码路径和足够 TTL。仅连接采样器仍不能证明端点在手机上。实际有界 mmap 内存压力应用留待后续；`trim_memory`/杀进程不构成 OOM 压力证明。
 
+## 工具调用 Schema 与漂移门禁（`tool-drift`）
+
+`tool-drift` 面向 1B–4B 端侧小模型提供离线确定性门禁，检查 Tool-Calling JSON Schema 合规性与跨量化/长上下文漂移（`Q8_0` 对比 `Q4_K_M` / `IQ4_XS`，`ctx<=1024` 对比 `ctx>1024`）：
+
+![EdgeEval-Bench 15 秒 tool-drift 离线演示（Q4_K_M 失败退出码 1 对比 Q4_K_M+GBNF 通过退出码 0）](docs/assets/tool-drift-demo.gif)
+
+*由 [examples/tool_drift/run_demo.py](examples/tool_drift/run_demo.py) 离线实跑合成夹具录制；完整脱敏输出见 [tool-drift-demo-transcript.txt](docs/assets/tool-drift-demo-transcript.txt)。*
+
+```sh
+python -m edgeeval tool-drift \
+  --schema examples/tool_drift/mobile_tools.json \
+  --baseline examples/tool_drift/q8_traces.jsonl \
+  --candidate examples/tool_drift/q4km_traces.jsonl \
+  --min-pass-rate 0.90 --max-drift 0.05 --format text --out tool-drift-out
+```
+
+| 规则 | 检测内容 |
+|---|---|
+| `TD101` | 模型将原始 JSON 或 `<tool_call>` 泄露在 `assistant_text` / `content` 纯文本中，而非结构化 `tool_calls` |
+| `TD102` | 未闭合/错配的 `<tool_call>` 标签、未闭合 JSON 代码块，或格式错误/非对象的 JSON 参数 |
+| `TD103` | JSON Schema 违规（`type`、`required`、`properties`、`enum`、`minimum`/`maximum`、`additionalProperties` 与嵌套对象/数组） |
+| `TD104` | 调用了 `--schema` 中不存在的幻觉工具、与 `expected_tool` 不匹配，或漏掉预期工具调用 |
+| `TD201` | 候选通过率低于 `--min-pass-rate` 或 `基线 − 候选 > --max-drift`（精确分数判定），含 `ctx<=1024` / `ctx>1024` 分桶与首个回归用例 |
+
+- **三态退出码契约**：`0` = 门禁通过，`1` = Schema/漂移门禁失败（`TD201`），`2` = 无法执行 / 非法参数、损坏 JSON/JSONL、重复 `case_id`、软链接输入（`E_SYMLINK`）或目标 `--out` 已存在（`E_OUTPUT_EXISTS`）。
+- **单文件审计与基线漂移对比**：省略 `--baseline` 仅按 `--min-pass-rate`（默认 `0.90`）做单文件合规审计；提供 `--baseline` 时同时按 `--max-drift`（默认 `0.05`）拦截跨量化回归。
+- **离线安全与脱敏**：`--format text|json|markdown|html` 控制标准输出；可选只创建新目录的 `--out` 写入 `tool-drift-report.{json,html,md,txt}`，自动脱敏 `<USER_HOME>` / `<REDACTED_SECRET>` 并输出无脚本 CSP 加固 HTML。
+
 ## 范围与边界
 
-`validate`、`compare` 与 `gate` 仅离线处理用户准备的固定 JSON，不导入任意日志或 CSV。新增的 `device-probe` 子命令提供单并发（`concurrency=1`）本地回环 HTTP 探针及可选 ADB `dumpsys`/温度/`pidof` 采样（或 `--mock-fixture` 离线确定性回放）；它不认证 NPU/GPU 硬件加速、不核验断网隔离、不作统计显著性证明，且 mock 模拟结果绝不冒充真机实测证据。退出码 1/2 优先于门禁结果；报告写入失败时不会输出成功 stdout。
+`validate`、`compare`、`gate` 与 `tool-drift` 仅离线处理用户准备的固定 JSON/JSONL，不执行模型，也不作统计显著性证明。自选 `device-probe` 子命令提供单并发（`concurrency=1`）本地回环 HTTP 探针及可选 ADB `dumpsys`/温度/`pidof` 采样（或 `--mock-fixture` 离线确定性回放）；它不认证 NPU/GPU 硬件加速、不核验断网隔离、不作统计显著性证明，且 mock 模拟结果绝不冒充真机实测证据。输入/输出错误优先于门禁结果；报告写入失败时不会输出成功 stdout。
 
 CI 在 Windows 与 Linux 的 Python 3.11 环境下检查标准库行为；本地测试、mock 探针与浏览器检查证据独立于真机实测证据单独记录。
 

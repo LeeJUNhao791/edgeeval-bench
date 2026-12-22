@@ -19,6 +19,7 @@ jobs:
       - run: python -m edgeeval gate examples/baseline.json examples/candidate.json --out gate-comparison --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
       - run: python -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --out probe-smoke
       - run: python -m edgeeval validate probe-smoke/snapshot.json
+      - run: python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl --out tool-drift-smoke
       - run: python scripts/build_source.py --ref ${{ github.sha }} --output-dir ../source-preview
       - run: python scripts/check_source_bundle.py --bundle-dir ../source-preview --output-dir ../source-unpacked
       - run: python -m unittest discover -s tests -v
@@ -32,6 +33,8 @@ jobs:
       - run: python -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --out probe-smoke
         working-directory: ../source-unpacked/edgeeval-bench
       - run: python -m edgeeval validate probe-smoke/snapshot.json
+        working-directory: ../source-unpacked/edgeeval-bench
+      - run: python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl --out tool-drift-smoke
         working-directory: ../source-unpacked/edgeeval-bench
       - run: >-
           python -c "import json, subprocess, sys; r = subprocess.run([sys.executable, '-m', 'edgeeval', 'compare', 'examples/baseline.json', 'examples/candidate.json', '--out', 'comparison'], capture_output=True, text=True); assert r.returncode == 2 and not r.stdout and json.loads(r.stderr)['error']['code'] == 'E_OUTPUT_EXISTS', r"

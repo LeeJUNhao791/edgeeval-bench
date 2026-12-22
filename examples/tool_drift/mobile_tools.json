@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "suite": "mobile-assistant-tools-v1",
+  "description": "Synthetic on-device mobile assistant tool schema for EdgeEval-Bench tool-drift.",
+  "tools": [
+    {
+      "name": "set_alarm",
+      "description": "Schedule a local alarm on the device.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "hour": {"type": "integer", "minimum": 0, "maximum": 23},
+          "minute": {"type": "integer", "minimum": 0, "maximum": 59},
+          "label": {"type": "string"},
+          "repeat": {"type": "string", "enum": ["once", "daily", "weekdays"]}
+        },
+        "required": ["hour", "minute"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_sms",
+      "description": "Compose an outbound SMS message.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "recipient": {"type": "string"},
+          "body": {"type": "string"},
+          "priority": {"type": "string", "enum": ["normal", "urgent"]}
+        },
+        "required": ["recipient", "body"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_weather",
+      "description": "Fetch weather forecast for a city.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "city": {"type": "string"},
+          "unit": {"type": "string", "enum": ["celsius", "fahrenheit"]},
+          "days": {"type": "integer", "minimum": 1, "maximum": 7}
+        },
+        "required": ["city", "unit"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "toggle_setting",
+      "description": "Enable or disable a system toggle.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "setting": {"type": "string", "enum": ["wifi", "bluetooth", "airplane_mode", "dnd"]},
+          "enabled": {"type": "boolean"}
+        },
+        "required": ["setting", "enabled"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "search_contacts",
+      "description": "Search local device contacts.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 20}
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

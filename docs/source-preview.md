@@ -6,17 +6,17 @@ This preview distributes source as a ZIP, not a Python package to install. Runti
 
 ## Download and verify / 下载与检查
 
-Open the [v0.3.0-preview.1 release page](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.3.0-preview.1) and save these three matching assets together in a new directory, such as `../downloaded-preview`, outside the source checkout:
+Open the [v0.4.0-preview.1 release page](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.4.0-preview.1) and save these three matching assets together in a new directory, such as `../downloaded-preview`, outside the source checkout:
 
 - `edgeeval-bench-source.zip`
 - `manifest.json`
 - `SHA256SUMS`
 
-v0.3.0-preview.1 has **33 public files**, including sustained `device-probe`, Device Reality Cards and `gate`. Use its reviewed `v0.3.0-preview.1` checker for these assets. From a Git checkout, select that tag in a separate directory; this does not change the current source:
+v0.4.0-preview.1 has **44 public files**, including offline `tool-drift`, sustained `device-probe`, Device Reality Cards and `gate`. Use its reviewed `v0.4.0-preview.1` checker for these assets. From a Git checkout, select that tag in a separate directory; this does not change the current source:
 
 ```sh
-git fetch origin tag v0.3.0-preview.1
-git worktree add --detach ../edgeeval-preview-checker v0.3.0-preview.1
+git fetch origin tag v0.4.0-preview.1
+git worktree add --detach ../edgeeval-preview-checker v0.4.0-preview.1
 ```
 
 On Windows PowerShell (`python` may be replaced by `py -3.11`):
@@ -33,11 +33,11 @@ python3 ../edgeeval-preview-checker/scripts/check_source_bundle.py --bundle-dir 
 
 The output directory must not exist and its parent must already exist. The checker needs Python only, not Git. It checks both asset hashes, the manifest, the fixed public file list and ZIP contents, then creates `../source-unpacked/edgeeval-bench/`. The release's automatically generated GitHub source archives are not this three-asset bundle. See [CHANGELOG.md](../CHANGELOG.md) for the preview scope.
 
-在发布页同时下载上述三个对应产物，放在源码工作区外的同一个新目录中；使用 v0.3.0-preview.1 标签中的 33 文件检查器核对后再解压运行。检查器只需 Python，选择标签、构建和完整打包测试才另需 Git。校验摘要只能识别字节，不能认证发布者身份或测量真实性。
+在发布页同时下载上述三个对应产物，放在源码工作区外的同一个新目录中；使用 v0.4.0-preview.1 标签中的 44 文件检查器核对后再解压运行。检查器只需 Python，选择标签、构建和完整打包测试才另需 Git。校验摘要只能识别字节，不能认证发布者身份或测量真实性。
 
-The unchanged [v0.1.0-preview.1 release](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.1) has **18 files** and no `gate`. For that older download, fetch its tag and use `git worktree add --detach ../edgeeval-preview1-checker v0.1.0-preview.1`, then run `../edgeeval-preview1-checker/scripts/check_source_bundle.py` with fresh bundle/output directories as above. The current checker deliberately rejects that old bundle; the old checker rejects the current 33-file bundle. Do not mix assets or checkers between releases.
+The unchanged [v0.1.0-preview.1 release](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.1) has **18 files** and no `gate`. For that older download, fetch its tag and use `git worktree add --detach ../edgeeval-preview1-checker v0.1.0-preview.1`, then run `../edgeeval-preview1-checker/scripts/check_source_bundle.py` with fresh bundle/output directories as above. The current checker deliberately rejects that old bundle; the old checker rejects the current 44-file bundle. Do not mix assets or checkers between releases.
 
-旧 preview.1 的 18 文件发布包保持不变，须使用其自己标签中的检查器；不能与当前 33 文件包或检查器混用。
+旧 preview.1 的 18 文件发布包保持不变，须使用其自己标签中的检查器；不能与当前 44 文件包或检查器混用。
 
 The unchanged preview.2 release has **21 files** and supports `gate`. Fetch `v0.1.0-preview.2` and select its tagged checker in a separate worktree in the same way. Never mix its checker or assets with preview.3. The preview.3 26-file allowlist substitutes `.github/workflows/release-download-preview3.yml` for the preview.2 workflow path; the old workflow remains unchanged in the repository and old tagged bundle.
 
@@ -75,9 +75,9 @@ Open `demo-comparison/report.html` locally. The four synthetic cases show baseli
 
 ## Build and check an exact commit / 按精确提交构建与检查
 
-The current checkout builds a **33-file v0.3.0-preview.1 source bundle**, including the sustained probe/card and its regressions. Use the builder and checker from the same reviewed commit. This checker intentionally rejects older 32/26/21/18-file bundles; use each release's tagged checker. No published asset or tagged contract is changed.
+The current checkout builds a **44-file v0.4.0-preview.1 source bundle**, including offline `tool-drift`, the sustained probe/card and all regressions. Use the builder and checker from the same reviewed commit. This checker intentionally rejects older 33/32/26/21/18-file bundles; use each release's tagged checker. No published asset or tagged contract is changed.
 
-当前源码构建的是 **v0.3.0-preview.1 的 33 文件源码包**，包含持续探针/结果卡及其回归测试。构建器与检查器须来自同一个已审查提交；旧 32/26/21/18 文件包保持原样，仍须使用各自发布标签中的检查器。
+当前源码构建的是 **v0.4.0-preview.1 的 44 文件源码包**，包含离线 `tool-drift`、持续探针/结果卡及其回归测试。构建器与检查器须来自同一个已审查提交；旧 33/32/26/21/18 文件包保持原样，仍须使用各自发布标签中的检查器。
 
 Run from a Git checkout. Replace the SHA below with the exact reviewed **40-character lowercase commit SHA**. A branch, tag, short SHA or dirty working-tree snapshot is not accepted as a source selection.
 
@@ -88,9 +88,9 @@ python scripts/check_source_bundle.py --bundle-dir ../source-preview --output-di
 
 在 Git 工作区根目录运行，先将示例 SHA 换成实际审查过的完整提交 SHA。两个输出目标都必须是新目录，父目录须已存在。构建目录必须位于源码工作区之外；检查器的输出不能与包目录重叠。失败后可能留下部分新产物，不会删除或覆盖旧文件，重试须换新目录。
 
-The current builder reads an explicit **33-file** public allowlist from immutable Git blobs. Its matching checker expects that same list. This does not rebuild, modify or replace earlier releases. Extra tracked files, untracked files, working-tree edits, `.git`, local reports and history are excluded. Missing allowlisted paths, symlinks and submodules are rejected. Git LF source bytes are intentional even on Windows with CRLF checkout conversion. ZIP entries have the root `edgeeval-bench/`, sorted names, a fixed 1980 timestamp, regular-file mode 0644 and no compression. Executable Git files are also shipped as 0644; invoke scripts with Python.
+The current builder reads an explicit **44-file** public allowlist from immutable Git blobs. Its matching checker expects that same list. This does not rebuild, modify or replace earlier releases. Extra tracked files, untracked files, working-tree edits, `.git`, local reports and history are excluded. Missing allowlisted paths, symlinks and submodules are rejected. Git LF source bytes are intentional even on Windows with CRLF checkout conversion. ZIP entries have the root `edgeeval-bench/`, sorted names, a fixed 1980 timestamp, regular-file mode 0644 and no compression. Executable Git files are also shipped as 0644; invoke scripts with Python.
 
-当前构建器只读取指定提交中明确列出的 33 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。此前发布的 21 文件和 18 文件包均不变。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
+当前构建器只读取指定提交中明确列出的 44 个公开文件，不读取工作区文件内容；不会自动收录新增文件、私有历史数据或报告。此前发布的 33、21 和 18 文件包均不变。缺失文件、软链接和子模块会被拒绝。Windows 上也保留 Git blob 中的 LF 原始字节，以保证跨平台一致。
 
 The new bundle directory contains exactly:
 

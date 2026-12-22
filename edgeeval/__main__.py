@@ -1,5 +1,6 @@
 """CLI and read-only snapshots; with opt-in single-stream device-probe."""
 import argparse
+from decimal import Decimal
 import hashlib
 import json
 import math
@@ -13,6 +14,14 @@ from .core import EdgeEvalError, MAX_BYTES, compare, parse_snapshot
 from .gate import evaluate_gate, parse_limit, parse_min_pairs
 from .probe import run_device_probe
 from .report import build_report, render_html, report_json
+from .tool_drift import (
+    VALID_FORMATS,
+    format_report as format_tool_drift,
+    parse_rate_arg,
+    redact_path,
+    redact_text,
+    run_tool_drift,
+)
 
 
 class Parser(argparse.ArgumentParser):
@@ -88,7 +97,7 @@ def _preflight_new_dir(out):
 
 
 def main(argv=None):
-    parser = Parser(description="Validate, compare, and probe evaluation runs.")
+    parser = Parser(description="Validate, compare, probe, and audit tool-calling drift.")
     commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
     check = commands.add_parser("validate", help="Validate a fixed JSON v1 saved run")
     check.add_argument("input")
@@ -120,9 +129,39 @@ def main(argv=None):
     probe.add_argument("--duration-seconds", type=lambda value: _parse_timeout_seconds(value, "duration-seconds"), help="Repeat the fixed suite for this monotonic duration; first/last windows are min(30s, duration/2)")
     probe.add_argument("--timeout-seconds", type=_parse_timeout_seconds, default=30.0)
     probe.add_argument("--sample-interval-ms", type=_parse_sample_interval_ms, default=250)
+    td = commands.add_parser(
+        "tool-drift",
+        help="Offline deterministic gate for tool-calling JSON Schema compliance and cross-quant/context drift",
+    )
+    td.add_argument("--schema", required=True, help="Tool definitions JSON file")
+    td.add_argument("--baseline", help="Optional baseline JSONL trace file (e.g. Q8_0) for drift comparison")
+    td.add_argument("--candidate", required=True, help="Candidate JSONL trace file (e.g. Q4_K_M)")
+    td.add_argument(
+        "--min-pass-rate",
+        type=lambda token: parse_rate_arg(token, "min-pass-rate"),
+        default=Decimal("0.90"),
+        help="Minimum candidate schema pass rate in [0, 1] (default: 0.90)",
+    )
+    td.add_argument(
+        "--max-drift",
+        type=lambda token: parse_rate_arg(token, "max-drift"),
+        default=Decimal("0.05"),
+        help="Maximum allowed baseline-minus-candidate pass-rate drop in [0, 1] (default: 0.05)",
+    )
+    td.add_argument(
+        "--format",
+        choices=VALID_FORMATS,
+        default="text",
+        help="Stdout report format: text, json, markdown, or html (default: text)",
+    )
+    td.add_argument("--out", help="Optional new output directory for static JSON/HTML/Markdown/Text reports")
+
+    raw_argv = list(argv) if argv is not None else sys.argv[1:]
+    is_tool_drift = bool(raw_argv and raw_argv[0] == "tool-drift")
     failure_session = os.environ.get("DROID_CHAOS_SESSION_ID")
     try:
         args = parser.parse_args(argv)
+        is_tool_drift = args.command == "tool-drift"
         if args.command == "device-probe":
             if args.session_id is None:
                 args.session_id = failure_session if failure_session is not None else f"session-{uuid.uuid4().hex}"
@@ -132,6 +171,33 @@ def main(argv=None):
                 parser.error("gate requires at least one explicit regression limit")
             if args.min_paired_cases is not None and args.max_ttft_increase_ms is None and args.max_rss_increase_mib is None:
                 parser.error("--min-paired-cases requires a performance limit")
+        if args.command == "tool-drift":
+            if args.out is not None:
+                _preflight_new_dir(args.out)
+            td_report = run_tool_drift(
+                schema_path=args.schema,
+                candidate_path=args.candidate,
+                baseline_path=args.baseline,
+                min_pass_rate=args.min_pass_rate,
+                max_drift=args.max_drift,
+            )
+            if args.out is not None:
+                out_dir = _write_output_files(
+                    args.out,
+                    (
+                        ("tool-drift-report.json", format_tool_drift(td_report, "json")),
+                        ("tool-drift-report.html", format_tool_drift(td_report, "html")),
+                        ("tool-drift-report.md", format_tool_drift(td_report, "markdown")),
+                        ("tool-drift-report.txt", format_tool_drift(td_report, "text")),
+                    ),
+                )
+            else:
+                out_dir = None
+            rendered = format_tool_drift(td_report, args.format)
+            if out_dir is not None and args.format == "text":
+                rendered += f"Artifacts: {redact_path(out_dir)}/tool-drift-report.{{json,html,md,txt}}\n"
+            sys.stdout.write(rendered)
+            return td_report["exit_code"]
         if args.command == "validate":
             value, info = read_run(args.input)
             result = dict(valid=True, schema_version=1, run_id=value["run_id"], case_count=len(value["cases"]),
@@ -195,14 +261,19 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=True))
         return {"pass": 0, "regression": 3, "insufficient_data": 4}[result["gate_status"]] if args.command == "gate" else 0
     except EdgeEvalError as exc:
-        error = dict(error=dict(code=exc.code, message=exc.message, location=exc.location))
-        if failure_session is not None:
+        msg = redact_text(exc.message) if is_tool_drift else exc.message
+        loc = redact_path(exc.location) if is_tool_drift else exc.location
+        error = dict(error=dict(code=exc.code, message=msg, location=loc))
+        if failure_session is not None and not is_tool_drift:
             error["session_id"] = failure_session
         print(json.dumps(error, ensure_ascii=True), file=sys.stderr)
+        if is_tool_drift:
+            return 2
         return 1 if exc.code == "E_IO" else 2
     except OSError as exc:
-        print(json.dumps(dict(error=dict(code="E_IO", message=str(exc), location="filesystem"))), file=sys.stderr)
-        return 1
+        msg = redact_text(str(exc)) if is_tool_drift else str(exc)
+        print(json.dumps(dict(error=dict(code="E_IO", message=msg, location="filesystem"))), file=sys.stderr)
+        return 2 if is_tool_drift else 1
 
 
 if __name__ == "__main__":

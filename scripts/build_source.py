@@ -11,12 +11,19 @@ import zipfile
 
 SOURCE_PATHS = (
     ".github/ISSUE_TEMPLATE/bug_report.md", ".github/pull_request_template.md",
-    "CONTRIBUTING.md", "README.zh-CN.md", "docs/assets/edgeeval-bench-demo.gif", "docs/assets/edgeeval-demo.svg",
-    ".github/workflows/release-download-preview3.yml", ".github/workflows/test.yml", ".gitignore", "CHANGELOG.md", "LICENSE", "README.md",
+    ".github/workflows/release-download-preview3.yml", ".github/workflows/test.yml", ".gitignore",
+    "CHANGELOG.md", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "LICENSE", "README.md", "README.zh-CN.md", "SECURITY.md",
+    "docs/assets/edgeeval-bench-demo.gif", "docs/assets/edgeeval-demo.svg",
+    "docs/assets/tool-drift-demo-transcript.txt", "docs/assets/tool-drift-demo.gif",
     "docs/design/acceptance.json", "docs/design/offline-mvp.md", "docs/source-preview.md",
-    "edgeeval/__init__.py", "edgeeval/__main__.py", "edgeeval/adb_sampler.py", "edgeeval/core.py", "edgeeval/gate.py", "edgeeval/probe.py", "edgeeval/report.py",
-    "examples/baseline.json", "examples/candidate.json", "examples/mock_probe_fixture.json", "examples/tool_call_suite.json", "scripts/build_source.py",
-    "scripts/check_source_bundle.py", "tests/test_device_probe.py", "tests/test_edgeeval.py", "tests/test_gate.py", "tests/test_source_bundle.py", "tests/test_sustained_probe.py",
+    "edgeeval/__init__.py", "edgeeval/__main__.py", "edgeeval/adb_sampler.py", "edgeeval/core.py",
+    "edgeeval/gate.py", "edgeeval/probe.py", "edgeeval/report.py", "edgeeval/tool_drift.py",
+    "examples/baseline.json", "examples/candidate.json", "examples/mock_probe_fixture.json", "examples/tool_call_suite.json",
+    "examples/tool_drift/mobile_tools.json", "examples/tool_drift/q4km_gbnf_traces.jsonl",
+    "examples/tool_drift/q4km_traces.jsonl", "examples/tool_drift/q8_traces.jsonl", "examples/tool_drift/run_demo.py",
+    "scripts/build_source.py", "scripts/check_source_bundle.py",
+    "tests/test_device_probe.py", "tests/test_edgeeval.py", "tests/test_gate.py",
+    "tests/test_source_bundle.py", "tests/test_sustained_probe.py", "tests/test_tool_drift.py",
 )
 ARCHIVE = "edgeeval-bench-source.zip"
 

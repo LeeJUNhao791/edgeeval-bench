@@ -1,0 +1,46 @@
+# EdgeEval-Bench tool-drift Offline Demo Transcript (synthetic fixtures)
+# Generated from real offline CLI execution; zero personal host paths.
+
+## Step 1: Q8_0 baseline vs unguided Q4_K_M candidate (expected FAIL, exit 1)
+$ python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_traces.jsonl
+EdgeEval-Bench tool-drift v0.4.0-preview.1 | STATUS: FAIL (exit 1)
+Schema:    examples/tool_drift/mobile_tools.json (5 tools)
+Candidate: examples/tool_drift/q4km_traces.jsonl (6/10 passed, 60.0%)
+Baseline:  examples/tool_drift/q8_traces.jsonl (10/10 passed, 100.0%)
+Drift:     -40.0pp (drop=0.4, max_drift=0.05, min_pass_rate=0.9)
+Rules:     TD101=1 TD102=1 TD103=3 TD104=1 TD201=2
+
+Context Window Breakdown:
+  Bucket          Baseline       Candidate      Delta     Regressions
+  ctx<=1024       5/5 (100.0%)   5/5 (100.0%)   +0.0pp    0
+  ctx>1024        5/5 (100.0%)   1/5 (20.0%)    -80.0pp   4
+
+First Regression: ctx2048-06 (ctx=2048, TD101) -> Raw JSON tool call leaked in assistant_text instead of structured tool_calls
+
+Gate Violations:
+  [TD201] Candidate pass rate 6/10 (60.0%) is below --min-pass-rate 0.9
+  [TD201] Pass-rate drift 0.4 (baseline 10/10 -> candidate 6/10) exceeds --max-drift 0.05
+
+Case Findings:
+  [TD101] ctx2048-06 (ctx=2048): Raw JSON tool call leaked in assistant_text instead of structured tool_calls
+  [TD103] ctx4096-07 (ctx=4096): Tool 'get_weather' schema violation: field days: value 14 exceeds maximum 7
+  [TD103] ctx4096-07 (ctx=4096): Tool 'get_weather' schema violation: disallowed additional property 'timezone' at $
+  [TD103] ctx4096-07 (ctx=4096): Tool 'get_weather' schema violation: field unit: value "kelvin" not in enum ["celsius","fahrenheit"]
+  [TD102] ctx4096-08 (ctx=4096): Unclosed or mismatched <tool_call> tag in assistant_text
+  [TD104] ctx4096-09 (ctx=4096): Hallucinated tool 'disable_bluetooth_radio' is not defined in schema
+Exit code: 1
+
+## Step 2: Q8_0 baseline vs Q4_K_M + GBNF grammar candidate (expected PASS, exit 0)
+$ python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl
+EdgeEval-Bench tool-drift v0.4.0-preview.1 | STATUS: PASS (exit 0)
+Schema:    examples/tool_drift/mobile_tools.json (5 tools)
+Candidate: examples/tool_drift/q4km_gbnf_traces.jsonl (10/10 passed, 100.0%)
+Baseline:  examples/tool_drift/q8_traces.jsonl (10/10 passed, 100.0%)
+Drift:     +0.0pp (drop=0, max_drift=0.05, min_pass_rate=0.9)
+Rules:     TD101=0 TD102=0 TD103=0 TD104=0 TD201=0
+
+Context Window Breakdown:
+  Bucket          Baseline       Candidate      Delta     Regressions
+  ctx<=1024       5/5 (100.0%)   5/5 (100.0%)   +0.0pp    0
+  ctx>1024        5/5 (100.0%)   5/5 (100.0%)   +0.0pp    0
+Exit code: 0

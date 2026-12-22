@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/LeeJUNhao791/edgeeval-bench?include_prereleases)](https://github.com/LeeJUNhao791/edgeeval-bench/releases)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-An offline validator, case-by-case comparator, opt-in regression gate, and single-stream (`concurrency=1`) HTTP/ADB device probe for Edge AI evaluation, generating deterministic static JSON + HTML reports.
+An offline validator, case-by-case comparator, opt-in regression gate, tool-calling schema & quantization drift gate (`tool-drift`), and single-stream (`concurrency=1`) HTTP/ADB device probe for Edge AI evaluation, generating deterministic static JSON + HTML reports.
 
 ![EdgeEval-Bench 15-second terminal demo showing validate, compare, gate, and device-probe](docs/assets/edgeeval-bench-demo.gif)
 
@@ -24,6 +24,8 @@ Requires **Python 3.11+**; runtime uses only the standard library, with no insta
 python -m edgeeval validate examples/baseline.json
 python -m edgeeval compare examples/baseline.json examples/candidate.json --out demo-comparison
 python -m edgeeval gate examples/baseline.json examples/candidate.json --out demo-gate --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
+python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_traces.jsonl
+python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl --out demo-tool-drift
 python -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --out demo-probe
 python -m edgeeval validate demo-probe/snapshot.json
 python -B -m unittest discover -s tests -v
@@ -33,7 +35,7 @@ python -B -m unittest discover -s tests -v
 
 The output target must not already exist (even an empty directory is refused), and its parent must exist. Choose a new target for each run. Inputs are read-only; previous files are never overwritten or removed. A failed write may leave partial new output, reported in the error; use a fresh directory to retry.
 
-For the [v0.3.0-preview.1 source prerelease](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.3.0-preview.1), download `edgeeval-bench-source.zip`, `manifest.json` and `SHA256SUMS` together. This 33-file bundle includes sustained `device-probe`, Device Reality Cards, `gate`, and the matching source checker; the ZIP root is `edgeeval-bench/`. See [source preview](docs/source-preview.md) for the matching checker, Windows/Linux quick starts and private-input preparation, and [CHANGELOG.md](CHANGELOG.md) for this preview's scope. Runtime needs no installation; source-bundle building and packaging tests additionally use Git. This is a source preview, not a Python package or PyPI distribution.
+For the [v0.4.0-preview.1 source prerelease](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.4.0-preview.1), download `edgeeval-bench-source.zip`, `manifest.json` and `SHA256SUMS` together. This 44-file bundle includes offline `tool-drift`, sustained `device-probe`, Device Reality Cards, `gate`, and the matching source checker; the ZIP root is `edgeeval-bench/`. See [source preview](docs/source-preview.md) for the matching checker, Windows/Linux quick starts and private-input preparation, and [CHANGELOG.md](CHANGELOG.md) for this preview's scope. Runtime needs no installation; source-bundle building and packaging tests additionally use Git. This is a source preview, not a Python package or PyPI distribution.
 
 ## Input v1
 
@@ -132,9 +134,37 @@ This is the existing paired TTFT rule, not an automatic sustained thermal accept
 
 For a future physical run, start only after manual device authorization and endpoint/forwarding preparation. The [droid-chaos lease recipe](https://github.com/LeeJUNhao791/droid-chaos#sustained-session-wrapper) uses a shared session ID, explicit source paths and sufficient TTL; connecting a sampler alone still leaves endpoint placement unverified. Actual bounded mmap pressure is deferred; `trim_memory`/process kill are not OOM pressure proof.
 
+## Tool-calling schema & drift gate (`tool-drift`)
+
+`tool-drift` is an offline deterministic gate for 1B–4B on-device LLM Tool-Calling JSON Schema compliance and cross-quantization / context-window drift (`Q8_0` vs `Q4_K_M` / `IQ4_XS`, `ctx<=1024` vs `ctx>1024`):
+
+![EdgeEval-Bench 15-second tool-drift offline demo showing Q4_K_M FAIL (exit 1) vs Q4_K_M+GBNF PASS (exit 0)](docs/assets/tool-drift-demo.gif)
+
+*Captured offline from the synthetic fixtures in [examples/tool_drift/](examples/tool_drift/run_demo.py); see the full sanitized output in [tool-drift-demo-transcript.txt](docs/assets/tool-drift-demo-transcript.txt).*
+
+```sh
+python -m edgeeval tool-drift \
+  --schema examples/tool_drift/mobile_tools.json \
+  --baseline examples/tool_drift/q8_traces.jsonl \
+  --candidate examples/tool_drift/q4km_traces.jsonl \
+  --min-pass-rate 0.90 --max-drift 0.05 --format text --out tool-drift-out
+```
+
+| Rule | Detection scope |
+|---|---|
+| `TD101` | Raw JSON or `<tool_call>` payload leaked in `assistant_text` / `content` instead of structured `tool_calls` |
+| `TD102` | Unclosed or mismatched `<tool_call>` tag, unclosed JSON fence, or malformed/non-object JSON arguments |
+| `TD103` | JSON Schema violation (`type`, `required`, `properties`, `enum`, `minimum`/`maximum`, `additionalProperties`, nested objects/arrays) |
+| `TD104` | Hallucinated tool not in `--schema`, wrong tool vs `expected_tool`, or missed expected tool call |
+| `TD201` | Candidate pass rate `< --min-pass-rate` or `baseline - candidate > --max-drift` (exact fractions), with `ctx<=1024` vs `ctx>1024` buckets and first-regression summary |
+
+- **Three-state exit contract**: `0` = gate passed, `1` = schema/drift gate failed (`TD201`), `2` = unable / invalid arguments, malformed JSON/JSONL, duplicate `case_id`, symlink input (`E_SYMLINK`), or existing `--out` (`E_OUTPUT_EXISTS`).
+- **Single-file or paired drift mode**: omit `--baseline` for a single-file schema audit against `--min-pass-rate` (default `0.90`), or provide `--baseline` to gate cross-quantization drift against `--max-drift` (default `0.05`).
+- **Offline safety & redaction**: `--format text|json|markdown|html` renders stdout; optional create-only `--out` writes `tool-drift-report.{json,html,md,txt}` with `<USER_HOME>` / `<REDACTED_SECRET>` redaction and script-free CSP-hardened HTML.
+
 ## Scope
 
-`validate`, `compare`, and `gate` read user-prepared fixed JSON offline without importing arbitrary logs/CSV, executing models, or certifying statistical significance. Opt-in `device-probe` adds single-stream (`concurrency=1`) loopback HTTP probing and optional ADB `dumpsys`/thermal/`pidof` sampling (or offline `--mock-fixture` replay); it does not certify NPU/GPU delegate execution, airgap isolation, or statistical significance, and mock simulations never constitute real-device evidence. Errors 1/2 take precedence over gate results; a report-write failure produces no success stdout.
+`validate`, `compare`, `gate`, and `tool-drift` read user-prepared fixed JSON/JSONL offline without executing models or certifying statistical significance. Opt-in `device-probe` adds single-stream (`concurrency=1`) loopback HTTP probing and optional ADB `dumpsys`/thermal/`pidof` sampling (or offline `--mock-fixture` replay); it does not certify NPU/GPU delegate execution, airgap isolation, or statistical significance, and mock simulations never constitute real-device evidence. Errors take precedence over gate results; a report-write failure produces no success stdout.
 
 CI checks standard-library behavior on Windows and Linux with Python 3.11; local test, mock probe, and browser evidence are recorded separately from physical-device evidence.
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.4.0-preview.1] - 2026-12-22
+
+- Add offline deterministic `tool-drift` CLI subcommand (`edgeeval/tool_drift.py`) using Python 3.11+ standard library only to audit 1B–4B on-device LLM Tool-Calling JSON Schema compliance and cross-quantization / context-window drift (`Q8_0` vs `Q4_K_M` / `IQ4_XS`, `ctx<=1024` vs `ctx>1024`).
+- Detect and report rules `TD101` (raw JSON tool call leaked in `assistant_text`/`content`), `TD102` (unclosed or malformed `<tool_call>` tag or broken JSON arguments), `TD103` (JSON Schema subset violation: `type`, `required`, `properties`, `enum`, `minimum`/`maximum`, `additionalProperties`, nested objects/arrays), `TD104` (hallucinated, wrong, or missing expected tool call), and `TD201` (candidate pass rate below `--min-pass-rate` or baseline-minus-candidate drift exceeding `--max-drift`, evaluated on exact rational fractions before rounding, with `ctx<=1024` vs `ctx>1024` bucket breakdown and first-regression summary).
+- Enforce `tool-drift` three-state exit contract (`0` = pass, `1` = drift/schema gate fail, `2` = unable / invalid input / symlink input / existing `--out`), create-only `--out` artifacts (`tool-drift-report.{json,html,md,txt}`), `--format text|json|markdown|html`, `<USER_HOME>` host-path & `<REDACTED_SECRET>` token redaction, and script-free CSP-hardened HTML output.
+- Preserve 100% backward compatibility with `validate`, `compare`, `gate`, and `device-probe` and their existing exit codes and tests.
+- Add synthetic fixtures (`examples/tool_drift/mobile_tools.json`, `q8_traces.jsonl`, `q4km_traces.jsonl`, `q4km_gbnf_traces.jsonl`, `run_demo.py`), offline 15-second terminal demo GIF (`docs/assets/tool-drift-demo.gif`), sanitized transcript (`docs/assets/tool-drift-demo-transcript.txt`), and unit/CLI tests (`tests/test_tool_drift.py`); update matching 44-file source allowlists in `scripts/build_source.py`, `scripts/check_source_bundle.py`, and `tests/test_source_bundle.py`.
+
 ## [v0.3.0-preview.1] - 2026-12-07
 
 - Bound repeated Snapshot v1 output incrementally to 16 MiB and self-validate final serialized bytes before writing. Over-budget probes return `E_LIMIT`/exit 2 without emitting invalid snapshots or success/card output.
