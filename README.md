@@ -3,7 +3,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/LeeJUNhao791/edgeeval-bench/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/LeeJUNhao791/edgeeval-bench/actions/workflows/test.yml)
-[![Release](https://img.shields.io/github/v/release/LeeJUNhao791/edgeeval-bench?include_prereleases)](https://github.com/LeeJUNhao791/edgeeval-bench/releases)
+[![Release](https://img.shields.io/github/v/release/LeeJUNhao791/edgeeval-bench)](https://github.com/LeeJUNhao791/edgeeval-bench/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 An offline validator, case-by-case comparator, opt-in regression gate, tool-calling schema & quantization drift gate (`tool-drift`), and single-stream (`concurrency=1`) HTTP/ADB device probe for Edge AI evaluation, generating deterministic static JSON + HTML reports.
@@ -35,7 +35,7 @@ python -B -m unittest discover -s tests -v
 
 The output target must not already exist (even an empty directory is refused), and its parent must exist. Choose a new target for each run. Inputs are read-only; previous files are never overwritten or removed. A failed write may leave partial new output, reported in the error; use a fresh directory to retry.
 
-For the [v0.4.0-preview.1 source prerelease](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.4.0-preview.1), download `edgeeval-bench-source.zip`, `manifest.json` and `SHA256SUMS` together. This 44-file bundle includes offline `tool-drift`, sustained `device-probe`, Device Reality Cards, `gate`, and the matching source checker; the ZIP root is `edgeeval-bench/`. See [source preview](docs/source-preview.md) for the matching checker, Windows/Linux quick starts and private-input preparation, and [CHANGELOG.md](CHANGELOG.md) for this preview's scope. Runtime needs no installation; source-bundle building and packaging tests additionally use Git. This is a source preview, not a Python package or PyPI distribution.
+For the [v0.4.0 stable source release](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.4.0), download `edgeeval-bench-source.zip`, `manifest.json` and `SHA256SUMS` together (or clone/checkout `v0.4.0` directly from source). This 44-file bundle includes offline `tool-drift`, sustained `device-probe`, Device Reality Cards, `gate`, and the matching source checker; the ZIP root is `edgeeval-bench/`. See [source release instructions](docs/source-preview.md) for the matching checker, Windows/Linux quick starts and private-input preparation, and [CHANGELOG.md](CHANGELOG.md) for this release's scope. Runtime needs no installation (Python 3.11+ stdlib only); source-bundle building and packaging tests additionally use Git. This is a source release, not a Python package or PyPI distribution.
 
 ## Input v1
 

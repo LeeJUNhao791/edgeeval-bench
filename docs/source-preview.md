@@ -6,34 +6,34 @@ This preview distributes source as a ZIP, not a Python package to install. Runti
 
 ## Download and verify / 下载与检查
 
-Open the [v0.4.0-preview.1 release page](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.4.0-preview.1) and save these three matching assets together in a new directory, such as `../downloaded-preview`, outside the source checkout:
+Open the [v0.4.0 release page](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.4.0) and save these three matching assets together in a new directory, such as `../downloaded-release`, outside the source checkout:
 
 - `edgeeval-bench-source.zip`
 - `manifest.json`
 - `SHA256SUMS`
 
-v0.4.0-preview.1 has **44 public files**, including offline `tool-drift`, sustained `device-probe`, Device Reality Cards and `gate`. Use its reviewed `v0.4.0-preview.1` checker for these assets. From a Git checkout, select that tag in a separate directory; this does not change the current source:
+v0.4.0 has **44 public files**, including offline `tool-drift`, sustained `device-probe`, Device Reality Cards and `gate`. Use its reviewed `v0.4.0` checker for these assets. From a Git checkout, select that tag in a separate directory; this does not change the current source:
 
 ```sh
-git fetch origin tag v0.4.0-preview.1
-git worktree add --detach ../edgeeval-preview-checker v0.4.0-preview.1
+git fetch origin tag v0.4.0
+git worktree add --detach ../edgeeval-release-checker v0.4.0
 ```
 
 On Windows PowerShell (`python` may be replaced by `py -3.11`):
 
 ```powershell
-python ../edgeeval-preview-checker/scripts/check_source_bundle.py --bundle-dir ../downloaded-preview --output-dir ../source-unpacked
+python ../edgeeval-release-checker/scripts/check_source_bundle.py --bundle-dir ../downloaded-release --output-dir ../source-unpacked
 ```
 
 On Linux, use:
 
 ```sh
-python3 ../edgeeval-preview-checker/scripts/check_source_bundle.py --bundle-dir ../downloaded-preview --output-dir ../source-unpacked
+python3 ../edgeeval-release-checker/scripts/check_source_bundle.py --bundle-dir ../downloaded-release --output-dir ../source-unpacked
 ```
 
-The output directory must not exist and its parent must already exist. The checker needs Python only, not Git. It checks both asset hashes, the manifest, the fixed public file list and ZIP contents, then creates `../source-unpacked/edgeeval-bench/`. The release's automatically generated GitHub source archives are not this three-asset bundle. See [CHANGELOG.md](../CHANGELOG.md) for the preview scope.
+The output directory must not exist and its parent must already exist. The checker needs Python only, not Git. It checks both asset hashes, the manifest, the fixed public file list and ZIP contents, then creates `../source-unpacked/edgeeval-bench/`. The release's automatically generated GitHub source archives are not this three-asset bundle. See [CHANGELOG.md](../CHANGELOG.md) for the release scope.
 
-在发布页同时下载上述三个对应产物，放在源码工作区外的同一个新目录中；使用 v0.4.0-preview.1 标签中的 44 文件检查器核对后再解压运行。检查器只需 Python，选择标签、构建和完整打包测试才另需 Git。校验摘要只能识别字节，不能认证发布者身份或测量真实性。
+在发布页同时下载上述三个对应产物，放在源码工作区外的同一个新目录中；使用 v0.4.0 标签中的 44 文件检查器核对后再解压运行。检查器只需 Python，选择标签、构建和完整打包测试才另需 Git。校验摘要只能识别字节，不能认证发布者身份或测量真实性。
 
 The unchanged [v0.1.0-preview.1 release](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.1.0-preview.1) has **18 files** and no `gate`. For that older download, fetch its tag and use `git worktree add --detach ../edgeeval-preview1-checker v0.1.0-preview.1`, then run `../edgeeval-preview1-checker/scripts/check_source_bundle.py` with fresh bundle/output directories as above. The current checker deliberately rejects that old bundle; the old checker rejects the current 44-file bundle. Do not mix assets or checkers between releases.
 
@@ -75,9 +75,9 @@ Open `demo-comparison/report.html` locally. The four synthetic cases show baseli
 
 ## Build and check an exact commit / 按精确提交构建与检查
 
-The current checkout builds a **44-file v0.4.0-preview.1 source bundle**, including offline `tool-drift`, the sustained probe/card and all regressions. Use the builder and checker from the same reviewed commit. This checker intentionally rejects older 33/32/26/21/18-file bundles; use each release's tagged checker. No published asset or tagged contract is changed.
+The current checkout builds a **44-file v0.4.0 source bundle**, including offline `tool-drift`, the sustained probe/card and all regressions. Use the builder and checker from the same reviewed commit. This checker intentionally rejects older 33/32/26/21/18-file bundles; use each release's tagged checker. No published asset or tagged contract is changed.
 
-当前源码构建的是 **v0.4.0-preview.1 的 44 文件源码包**，包含离线 `tool-drift`、持续探针/结果卡及其回归测试。构建器与检查器须来自同一个已审查提交；旧 33/32/26/21/18 文件包保持原样，仍须使用各自发布标签中的检查器。
+当前源码构建的是 **v0.4.0 的 44 文件源码包**，包含离线 `tool-drift`、持续探针/结果卡及其回归测试。构建器与检查器须来自同一个已审查提交；旧 33/32/26/21/18 文件包保持原样，仍须使用各自发布标签中的检查器。
 
 Run from a Git checkout. Replace the SHA below with the exact reviewed **40-character lowercase commit SHA**. A branch, tag, short SHA or dirty working-tree snapshot is not accepted as a source selection.
 

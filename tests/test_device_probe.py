@@ -111,11 +111,12 @@ class DeviceProbeTests(unittest.TestCase):
         _MockSSEHandler.concurrency_seen = 0
         _MockSSEHandler.max_concurrency_seen = 0
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockSSEHandler)
+        server.daemon_threads = True
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        self.addCleanup(server.shutdown)
         self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
 
         # Fixture with all 4 cases alive (no LMK) so all cases complete cleanly via SSE.
         fixture_a = {
@@ -486,11 +487,12 @@ class DeviceProbeTests(unittest.TestCase):
 
     def test_http_endpoint_only_mode_without_adb_provenance(self):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockSSEHandler)
+        server.daemon_threads = True
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        self.addCleanup(server.shutdown)
         self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
 
         out = self.path / "http-only-out"
         res = self.cli(

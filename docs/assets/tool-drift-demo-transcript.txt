@@ -3,7 +3,7 @@
 
 ## Step 1: Q8_0 baseline vs unguided Q4_K_M candidate (expected FAIL, exit 1)
 $ python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_traces.jsonl
-EdgeEval-Bench tool-drift v0.4.0-preview.1 | STATUS: FAIL (exit 1)
+EdgeEval-Bench tool-drift v0.4.0 | STATUS: FAIL (exit 1)
 Schema:    examples/tool_drift/mobile_tools.json (5 tools)
 Candidate: examples/tool_drift/q4km_traces.jsonl (6/10 passed, 60.0%)
 Baseline:  examples/tool_drift/q8_traces.jsonl (10/10 passed, 100.0%)
@@ -32,7 +32,7 @@ Exit code: 1
 
 ## Step 2: Q8_0 baseline vs Q4_K_M + GBNF grammar candidate (expected PASS, exit 0)
 $ python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl
-EdgeEval-Bench tool-drift v0.4.0-preview.1 | STATUS: PASS (exit 0)
+EdgeEval-Bench tool-drift v0.4.0 | STATUS: PASS (exit 0)
 Schema:    examples/tool_drift/mobile_tools.json (5 tools)
 Candidate: examples/tool_drift/q4km_gbnf_traces.jsonl (10/10 passed, 100.0%)
 Baseline:  examples/tool_drift/q8_traces.jsonl (10/10 passed, 100.0%)

@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.4.0] - 2026-12-24
+
+First stable release consolidating `v0.1.0-preview.1`–`v0.4.0-preview.1` (`edgeeval.__version__ == "0.4.0"`).
+
+### Changed
+- Promoted `v0.4.0-preview.1` to stable `v0.4.0` across offline `validate`, `compare`, `gate`, `device-probe` (including sustained sessions and `DeviceRealityCard`), `tool-drift`, and the 44-file reproducible source bundle after full unit-test (85/85), exit-contract, redaction, and zero-script CSP HTML verification.
+- Updated release badges, documentation references (`README.md`, `README.zh-CN.md`, `docs/source-preview.md`, `SECURITY.md`), and demo transcript version string to `v0.4.0`.
+- Fixed LIFO `addCleanup` shutdown ordering (`server.shutdown` before `server.server_close`) in `tests/test_device_probe.py` to prevent intermittent Windows socket handle races.
+
 ## [v0.4.0-preview.1] - 2026-12-22
 
 - Add offline deterministic `tool-drift` CLI subcommand (`edgeeval/tool_drift.py`) using Python 3.11+ standard library only to audit 1B–4B on-device LLM Tool-Calling JSON Schema compliance and cross-quantization / context-window drift (`Q8_0` vs `Q4_K_M` / `IQ4_XS`, `ctx<=1024` vs `ctx>1024`).
