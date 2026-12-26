@@ -1,5 +1,19 @@
 # Changelog
 
+## [v0.5.0] - 2026-12-26
+
+Feature release adding the offline deterministic reasoning-token budget, truncation, and degeneration-loop gate (`think-budget`, `edgeeval.__version__ == "0.5.0"`).
+
+### Added
+- Add offline deterministic `think-budget` CLI subcommand (`edgeeval/think_budget.py`) using Python 3.11+ standard library only to audit reasoning-model traces in single-trace mode (`--candidate`) or paired baseline-vs-candidate quantization regression mode (`--baseline` + `--candidate`).
+- Parse JSONL reasoning traces supporting `<think>...</think>`, `<|thought|>...<|/thought|>`, `<thought>...</thought>`, prefilled closing tags, and explicit `reasoning_content` / `content` / `assistant_text` / `raw_output` / `tool_calls` / `finish_reason` / `usage` fields (including nested `usage.completion_tokens_details.reasoning_tokens`), explicitly labeling token counts as `exact` (from `usage`) vs `estimated` (deterministic char/word heuristic when `usage` is omitted).
+- Implement deterministic rules `TB101` (reasoning token & think-to-answer ratio bloat via `--max-think-ratio`, `--max-think-tokens`, paired `--max-think-ratio-increase`), `TB201` (unclosed thinking tags & `finish_reason == "length"` answer starvation via `--max-unclosed-cases`, `--max-unclosed-rate-pp`, paired `--max-unclosed-rate-increase-pp`), and `TB301` (pure-stdlib sliding-window clause repetition, consecutive cyclic n-gram loops, and trailing 4-gram diversity collapse via `--max-loop-cases`, `--max-loop-rate-pp`, paired `--max-loop-rate-increase-pp`), evaluated on exact rational fractions before six-decimal rounding.
+- Enforce `think-budget` three-state exit contract (`0` = pass, `3` = gate regression/violation, `2` = invalid args/input/symlink/existing `--out`), create-only `--out` artifacts (`think-budget-report.json`, `think-budget-report.md`, and zero-script CSP-hardened `think-budget-report.html` with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'none'` and an inline pure-SVG baseline-vs-candidate summary chart), symlink-escape guard, and `<USER_HOME>` / `<REDACTED_SECRET>` redaction.
+- Add synthetic fixtures (`examples/think_budget/q8_baseline.jsonl`, `q4_degenerated.jsonl`, `q4_tuned.jsonl`, `run_demo.py`), offline 15-second terminal demo GIF (`docs/assets/think-budget-demo.gif`), sanitized transcript (`docs/assets/think-budget-demo-transcript.txt`), and comprehensive unit/CLI tests (`tests/test_think_budget.py`).
+
+### Changed
+- Update matching **52-file** public source allowlists across `scripts/build_source.py`, `scripts/check_source_bundle.py`, and `tests/test_source_bundle.py`, add `think-budget` smoke checks to `.github/workflows/test.yml`, and update bilingual `README.md` / `README.zh-CN.md`, `docs/source-preview.md`, and `SECURITY.md` for `v0.5.0`.
+
 ## [v0.4.0] - 2026-12-24
 
 First stable release consolidating `v0.1.0-preview.1`–`v0.4.0-preview.1` (`edgeeval.__version__ == "0.4.0"`).

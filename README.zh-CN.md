@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/LeeJUNhao791/edgeeval-bench)](https://github.com/LeeJUNhao791/edgeeval-bench/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-基于 Python 3.11+ 标准库的端侧模型评测工具：支持固定 JSON v1 离线严格校验、逐用例对比、自选回归门禁、离线工具调用 Schema 与量化漂移门禁（`tool-drift`），以及单并发（`concurrency=1`）本地 HTTP/ADB 实机探针（`device-probe`），输出确定性的静态 JSON 与 HTML 报告。
+基于 Python 3.11+ 标准库的端侧模型评测工具：支持固定 JSON v1 离线严格校验、逐用例对比、自选回归门禁、离线工具调用 Schema 与量化漂移门禁（`tool-drift`）、离线思考预算与量化退化门禁（`think-budget`），以及单并发（`concurrency=1`）本地 HTTP/ADB 实机探针（`device-probe`），输出确定性的静态 JSON 与 HTML 报告。
 
 ![EdgeEval-Bench 15 秒终端实机演示（validate、compare、gate 与 device-probe）](docs/assets/edgeeval-bench-demo.gif)
 
@@ -26,6 +26,8 @@ python -m edgeeval compare examples/baseline.json examples/candidate.json --out 
 python -m edgeeval gate examples/baseline.json examples/candidate.json --out demo-gate --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
 python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_traces.jsonl
 python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl --out demo-tool-drift
+python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_degenerated.jsonl
+python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_tuned.jsonl --out demo-think-budget
 python -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --out demo-probe
 python -m edgeeval validate demo-probe/snapshot.json
 python -B -m unittest discover -s tests -v
@@ -35,7 +37,7 @@ python -B -m unittest discover -s tests -v
 
 目标目录必须不存在（空目录也拒绝），父目录必须已存在。重跑时换一个新目录。工具只读输入，不覆盖或删除已有文件；写入失败可能保留部分新产物，错误会说明，重试也须选择新目录。
 
-针对 [v0.4.0 稳定源码发布版](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.4.0)，请同时下载对应的 `edgeeval-bench-source.zip`、`manifest.json` 和 `SHA256SUMS`（或直接从源码克隆并检出 `v0.4.0`）。该 44 文件压缩包包含离线 `tool-drift`、持续 `device-probe`、Device Reality Card、`gate` 与匹配的源码检查器，ZIP 根目录为 `edgeeval-bench/`。请按 [源码发布说明](docs/source-preview.md) 中的匹配检查器、Windows/Linux 快速启动及私有数据准备流程检查后运行，并参阅 [CHANGELOG.md](CHANGELOG.md) 了解本版本范围。运行时无需安装（仅需 Python 3.11+ 标准库）；构建源码包与打包测试另需 Git。本版本以源码 ZIP 分发，不通过 PyPI 或 Python 包形式分发。
+针对 [v0.5.0 稳定源码发布版](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.5.0)，请同时下载对应的 `edgeeval-bench-source.zip`、`manifest.json` 和 `SHA256SUMS`（或直接从源码克隆并检出 `v0.5.0`）。该 52 文件压缩包包含离线 `think-budget`、`tool-drift`、持续 `device-probe`、Device Reality Card、`gate` 与匹配的源码检查器，ZIP 根目录为 `edgeeval-bench/`。请按 [源码发布说明](docs/source-preview.md) 中的匹配检查器、Windows/Linux 快速启动及私有数据准备流程检查后运行，并参阅 [CHANGELOG.md](CHANGELOG.md) 了解本版本范围。运行时无需安装（仅需 Python 3.11+ 标准库）；构建源码包与打包测试另需 Git。本版本以源码 ZIP 分发，不通过 PyPI 或 Python 包形式分发。
 
 ## 输入约定（v1）
 
@@ -162,9 +164,34 @@ python -m edgeeval tool-drift \
 - **单文件审计与基线漂移对比**：省略 `--baseline` 仅按 `--min-pass-rate`（默认 `0.90`）做单文件合规审计；提供 `--baseline` 时同时按 `--max-drift`（默认 `0.05`）拦截跨量化回归。
 - **离线安全与脱敏**：`--format text|json|markdown|html` 控制标准输出；可选只创建新目录的 `--out` 写入 `tool-drift-report.{json,html,md,txt}`，自动脱敏 `<USER_HOME>` / `<REDACTED_SECRET>` 并输出无脚本 CSP 加固 HTML。
 
+## 思考预算与量化退化门禁（`think-budget`）
+
+`think-budget` 面向端侧推理模型提供离线确定性门禁，拦截低比特量化引发的思考 Token 膨胀、未闭合 `<think>` 答案饥饿以及重复死循环（支持单文件审计或基线-候选配对量化回归对比）：
+
+![EdgeEval-Bench 15 秒 think-budget 离线演示（Q4 退化失败退出码 3 对比 Q4 调优通过退出码 0）](docs/assets/think-budget-demo.gif)
+
+*由 [examples/think_budget/run_demo.py](examples/think_budget/run_demo.py) 离线实跑合成夹具录制；完整脱敏输出见 [think-budget-demo-transcript.txt](docs/assets/think-budget-demo-transcript.txt)。*
+
+```sh
+python -m edgeeval think-budget \
+  --baseline examples/think_budget/q8_baseline.jsonl \
+  --candidate examples/think_budget/q4_degenerated.jsonl \
+  --max-think-ratio 4.0 --max-think-ratio-increase 2.0 --out think-budget-out
+```
+
+| 规则 | 检测内容 |
+|---|---|
+| `TB101` | 思考 Token 或思考/答案比率膨胀（`--max-think-ratio`、`--max-think-tokens` 及配对模式 `--max-think-ratio-increase`） |
+| `TB201` | 未闭合 `<think>` / `<|thought|>` / `<thought>` 标签截断，或思考块内 `finish_reason == "length"` 导致的空答案饥饿（`--max-unclosed-cases`、`--max-unclosed-rate-pp`） |
+| `TB301` | 低比特量化滑动窗口子句重复、连续循环 N-Gram 与尾部 4-Gram 多样性塌缩（`--max-loop-cases`、`--max-loop-rate-pp` 及配对循环率差值） |
+
+- **三态退出码契约**：`0` = 门禁通过，`3` = 思考预算/截断/循环门禁违规（在退出 `3` 前写出报告），`2` = 非法参数、损坏 JSON/JSONL、重复 `case_id`、软链接输入或父目录穿越（`E_SYMLINK`）或 `--out` 已存在（`E_OUTPUT_EXISTS`）。
+- **多标签解析与诚实 Token 标注**：解析 `<think>...</think>`、`<|thought|>...<|/thought|>`、`<thought>...</thought>`、预填闭合标签以及显式 `reasoning_content`/`content`/`tool_calls`/`finish_reason`/`usage`，明确区分 `exact`（源自 `usage`）与 `estimated`（确定性字符/词启发式）。
+- **只创建产物与安全加固**：`--format text|json|markdown|html` 控制标准输出；只创建新目录的 `--out` 写入 `think-budget-report.{json,md,html}`，内置纯 SVG 基线-候选对比汇总图、无脚本 CSP（`script-src 'none'`）以及 `<USER_HOME>` / `<REDACTED_SECRET>` 脱敏。
+
 ## 范围与边界
 
-`validate`、`compare`、`gate` 与 `tool-drift` 仅离线处理用户准备的固定 JSON/JSONL，不执行模型，也不作统计显著性证明。自选 `device-probe` 子命令提供单并发（`concurrency=1`）本地回环 HTTP 探针及可选 ADB `dumpsys`/温度/`pidof` 采样（或 `--mock-fixture` 离线确定性回放）；它不认证 NPU/GPU 硬件加速、不核验断网隔离、不作统计显著性证明，且 mock 模拟结果绝不冒充真机实测证据。输入/输出错误优先于门禁结果；报告写入失败时不会输出成功 stdout。
+`validate`、`compare`、`gate`、`tool-drift` 与 `think-budget` 仅离线处理用户准备的固定 JSON/JSONL，不执行模型，也不作统计显著性证明。自选 `device-probe` 子命令提供单并发（`concurrency=1`）本地回环 HTTP 探针及可选 ADB `dumpsys`/温度/`pidof` 采样（或 `--mock-fixture` 离线确定性回放）；它不认证 NPU/GPU 硬件加速、不核验断网隔离、不作统计显著性证明，且 mock 模拟结果绝不冒充真机实测证据。输入/输出错误优先于门禁结果；报告写入失败时不会输出成功 stdout。
 
 CI 在 Windows 与 Linux 的 Python 3.11 环境下检查标准库行为；本地测试、mock 探针与浏览器检查证据独立于真机实测证据单独记录。
 

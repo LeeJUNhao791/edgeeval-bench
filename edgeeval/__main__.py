@@ -14,6 +14,13 @@ from .core import EdgeEvalError, MAX_BYTES, compare, parse_snapshot
 from .gate import evaluate_gate, parse_limit, parse_min_pairs
 from .probe import run_device_probe
 from .report import build_report, render_html, report_json
+from .think_budget import (
+    format_report as format_think_budget,
+    parse_nonneg_decimal_arg,
+    parse_nonneg_int_arg,
+    preflight_think_budget_out,
+    run_think_budget,
+)
 from .tool_drift import (
     VALID_FORMATS,
     format_report as format_tool_drift,
@@ -97,7 +104,7 @@ def _preflight_new_dir(out):
 
 
 def main(argv=None):
-    parser = Parser(description="Validate, compare, probe, and audit tool-calling drift.")
+    parser = Parser(description="Validate, compare, probe, and audit tool-drift and think-budget regressions.")
     commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
     check = commands.add_parser("validate", help="Validate a fixed JSON v1 saved run")
     check.add_argument("input")
@@ -156,12 +163,71 @@ def main(argv=None):
     )
     td.add_argument("--out", help="Optional new output directory for static JSON/HTML/Markdown/Text reports")
 
+    tb = commands.add_parser(
+        "think-budget",
+        help="Offline deterministic gate for reasoning-token bloat, unclosed <think> starvation, and repetition loops",
+    )
+    tb.add_argument("--baseline", help="Optional baseline JSONL reasoning trace file (e.g. Q8_0) for paired comparison")
+    tb.add_argument("--candidate", required=True, help="Candidate JSONL reasoning trace file (e.g. Q4_K_M)")
+    tb.add_argument(
+        "--max-think-ratio",
+        type=lambda token: parse_nonneg_decimal_arg(token, "max-think-ratio", Decimal(10**18)),
+        help="Maximum allowed candidate mean think-to-answer ratio (default: 4.0 when no TB101 limit is specified)",
+    )
+    tb.add_argument(
+        "--max-think-tokens",
+        type=lambda token: parse_nonneg_int_arg(token, "max-think-tokens", 10_000_000),
+        help="Optional per-case maximum allowed thinking token count (TB101)",
+    )
+    tb.add_argument(
+        "--max-think-ratio-increase",
+        type=lambda token: parse_nonneg_decimal_arg(token, "max-think-ratio-increase", Decimal(10**18)),
+        help="Paired-mode maximum allowed candidate-minus-baseline mean think-to-answer ratio increase (default: 2.0 when paired with no TB101 limit)",
+    )
+    tb.add_argument(
+        "--max-unclosed-cases",
+        type=lambda token: parse_nonneg_int_arg(token, "max-unclosed-cases", 10_000),
+        help="Maximum allowed unclosed <think> / answer-starvation cases (TB201; default: 0 when no TB201 limit is specified)",
+    )
+    tb.add_argument(
+        "--max-unclosed-rate-pp",
+        type=lambda token: parse_nonneg_decimal_arg(token, "max-unclosed-rate-pp", Decimal(100)),
+        help="Maximum allowed candidate unclosed <think> rate in percentage points [0, 100] (TB201)",
+    )
+    tb.add_argument(
+        "--max-unclosed-rate-increase-pp",
+        type=lambda token: parse_nonneg_decimal_arg(token, "max-unclosed-rate-increase-pp", Decimal(100)),
+        help="Paired-mode maximum allowed candidate-minus-baseline unclosed rate increase in percentage points [0, 100] (TB201)",
+    )
+    tb.add_argument(
+        "--max-loop-cases",
+        type=lambda token: parse_nonneg_int_arg(token, "max-loop-cases", 10_000),
+        help="Maximum allowed n-gram/clause repetition loop cases (TB301; default: 0 when no TB301 limit is specified)",
+    )
+    tb.add_argument(
+        "--max-loop-rate-pp",
+        type=lambda token: parse_nonneg_decimal_arg(token, "max-loop-rate-pp", Decimal(100)),
+        help="Maximum allowed candidate repetition loop rate in percentage points [0, 100] (TB301)",
+    )
+    tb.add_argument(
+        "--max-loop-rate-increase-pp",
+        type=lambda token: parse_nonneg_decimal_arg(token, "max-loop-rate-increase-pp", Decimal(100)),
+        help="Paired-mode maximum allowed candidate-minus-baseline repetition loop rate increase in percentage points [0, 100] (TB301)",
+    )
+    tb.add_argument(
+        "--format",
+        choices=VALID_FORMATS,
+        default="text",
+        help="Stdout report format: text, json, markdown, or html (default: text)",
+    )
+    tb.add_argument("--out", help="Optional new output directory for static JSON/Markdown/HTML reports")
+
     raw_argv = list(argv) if argv is not None else sys.argv[1:]
-    is_tool_drift = bool(raw_argv and raw_argv[0] == "tool-drift")
+    is_redacted_audit = bool(raw_argv and raw_argv[0] in ("tool-drift", "think-budget"))
     failure_session = os.environ.get("DROID_CHAOS_SESSION_ID")
     try:
         args = parser.parse_args(argv)
-        is_tool_drift = args.command == "tool-drift"
+        is_redacted_audit = args.command in ("tool-drift", "think-budget")
         if args.command == "device-probe":
             if args.session_id is None:
                 args.session_id = failure_session if failure_session is not None else f"session-{uuid.uuid4().hex}"
@@ -198,6 +264,38 @@ def main(argv=None):
                 rendered += f"Artifacts: {redact_path(out_dir)}/tool-drift-report.{{json,html,md,txt}}\n"
             sys.stdout.write(rendered)
             return td_report["exit_code"]
+        if args.command == "think-budget":
+            if args.out is not None:
+                preflight_think_budget_out(args.out)
+            tb_report = run_think_budget(
+                candidate_path=args.candidate,
+                baseline_path=args.baseline,
+                max_think_ratio=args.max_think_ratio,
+                max_think_tokens=args.max_think_tokens,
+                max_think_ratio_increase=args.max_think_ratio_increase,
+                max_unclosed_cases=args.max_unclosed_cases,
+                max_unclosed_rate_pp=args.max_unclosed_rate_pp,
+                max_unclosed_rate_increase_pp=args.max_unclosed_rate_increase_pp,
+                max_loop_cases=args.max_loop_cases,
+                max_loop_rate_pp=args.max_loop_rate_pp,
+                max_loop_rate_increase_pp=args.max_loop_rate_increase_pp,
+            )
+            if args.out is not None:
+                out_dir = _write_output_files(
+                    args.out,
+                    (
+                        ("think-budget-report.json", format_think_budget(tb_report, "json")),
+                        ("think-budget-report.md", format_think_budget(tb_report, "markdown")),
+                        ("think-budget-report.html", format_think_budget(tb_report, "html")),
+                    ),
+                )
+            else:
+                out_dir = None
+            rendered = format_think_budget(tb_report, args.format)
+            if out_dir is not None and args.format == "text":
+                rendered += f"Artifacts: {redact_path(out_dir)}/think-budget-report.{{json,md,html}}\n"
+            sys.stdout.write(rendered)
+            return tb_report["exit_code"]
         if args.command == "validate":
             value, info = read_run(args.input)
             result = dict(valid=True, schema_version=1, run_id=value["run_id"], case_count=len(value["cases"]),
@@ -261,19 +359,19 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=True))
         return {"pass": 0, "regression": 3, "insufficient_data": 4}[result["gate_status"]] if args.command == "gate" else 0
     except EdgeEvalError as exc:
-        msg = redact_text(exc.message) if is_tool_drift else exc.message
-        loc = redact_path(exc.location) if is_tool_drift else exc.location
+        msg = redact_text(exc.message) if is_redacted_audit else exc.message
+        loc = redact_path(exc.location) if is_redacted_audit else exc.location
         error = dict(error=dict(code=exc.code, message=msg, location=loc))
-        if failure_session is not None and not is_tool_drift:
+        if failure_session is not None and not is_redacted_audit:
             error["session_id"] = failure_session
         print(json.dumps(error, ensure_ascii=True), file=sys.stderr)
-        if is_tool_drift:
+        if is_redacted_audit:
             return 2
         return 1 if exc.code == "E_IO" else 2
     except OSError as exc:
-        msg = redact_text(str(exc)) if is_tool_drift else str(exc)
+        msg = redact_text(str(exc)) if is_redacted_audit else str(exc)
         print(json.dumps(dict(error=dict(code="E_IO", message=msg, location="filesystem"))), file=sys.stderr)
-        return 2 if is_tool_drift else 1
+        return 2 if is_redacted_audit else 1
 
 
 if __name__ == "__main__":

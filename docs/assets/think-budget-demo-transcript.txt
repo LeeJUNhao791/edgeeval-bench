@@ -1,0 +1,54 @@
+# EdgeEval-Bench think-budget Offline Demo Transcript (synthetic fixtures)
+# Generated from real offline CLI execution; zero personal host paths.
+
+## Step 1: Q8_0 baseline vs Q4_K_M degenerated candidate (expected FAIL, exit 3)
+$ python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_degenerated.jsonl
+EdgeEval-Bench think-budget v0.5.0 | STATUS: FAIL (exit 3)
+Candidate: examples/think_budget/q4_degenerated.jsonl (10 cases, tokens=mixed)
+Baseline:  examples/think_budget/q8_baseline.jsonl (10 cases, tokens=mixed)
+Limits:    max_think_ratio=4x, max_ratio_inc=2x, max_unclosed_cases=0, max_loop_cases=0 (default)
+Rules:     TB101=6 cases (2 gate) | TB201=2 cases (1 gate) | TB301=2 cases (1 gate)
+
+Budget & Stability Metrics:
+  Metric                  Baseline          Candidate         Delta
+  Mean think tokens       33.0              198.5             +165.5
+  Mean answer tokens      21.6              12.7              -8.9
+  Mean think:answer       1.54x             9.32x             +7.77x
+  Unclosed <think>        0/10 (0.0%)       2/10 (20.0%)      +20.0pp
+  Repetition loops        0/10 (0.0%)       2/10 (20.0%)      +20.0pp
+
+Gate Violations:
+  [TB101] Candidate mean think-to-answer ratio 9.316225x exceeds --max-think-ratio 4x
+  [TB101] Mean think-to-answer ratio increase +7.77x (baseline 1.542506x -> candidate 9.316225x) exceeds --max-think-ratio-increase 2x
+  [TB201] Candidate unclosed/starved cases 2/10 (20.0%) exceeds --max-unclosed-cases 0
+  [TB301] Candidate repetition-loop cases 2/10 (20.0%) exceeds --max-loop-cases 0
+
+Flagged Cases:
+  [TB101] tb-05 (think=390, ans=15, src=exact): Think-to-answer ratio 26x (390/15 exact tokens) exceeds --max-think-ratio 4x
+  [TB101] tb-06 (think=330, ans=11, src=exact): Think-to-answer ratio 30x (330/11 exact tokens) exceeds --max-think-ratio 4x
+  [TB101] tb-07 (think=512, ans=0, src=exact): Unbounded think-to-answer ratio (512 exact think tokens with 0 answer tokens)
+  [TB201] tb-07 (think=512, ans=0, src=exact): Unclosed <think> tag truncated at finish_reason=length with empty final answer/tool_calls
+  [TB101] tb-08 (think=480, ans=0, src=exact): Unbounded think-to-answer ratio (480 exact think tokens with 0 answer tokens)
+  [TB201] tb-08 (think=480, ans=0, src=exact): Answer starvation: finish_reason=length inside thinking block with empty final answer and no tool_calls
+  [TB101] tb-09 (think=65, ans=13, src=estimated): Think-to-answer ratio 5x (65/13 estimated tokens) exceeds --max-think-ratio 4x
+  [TB301] tb-09 (think=65, ans=13, src=estimated): Repetition loop (clause_repetition_window) in thinking: clause repeated 4x within window ("Let me recheck the exact bits per weight for Q4 blocks")
+  [TB101] tb-10 (think=42, ans=8, src=estimated): Think-to-answer ratio 5.25x (42/8 estimated tokens) exceeds --max-think-ratio 4x
+  [TB301] tb-10 (think=42, ans=8, src=estimated): Repetition loop (trailing_cyclic_ngram) in thinking: 4-gram repeated 4x ("and verify sha256sum usage")
+Exit code: 3
+
+## Step 2: Q8_0 baseline vs Q4_K_M tuned candidate (expected PASS, exit 0)
+$ python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_tuned.jsonl
+EdgeEval-Bench think-budget v0.5.0 | STATUS: PASS (exit 0)
+Candidate: examples/think_budget/q4_tuned.jsonl (10 cases, tokens=mixed)
+Baseline:  examples/think_budget/q8_baseline.jsonl (10 cases, tokens=mixed)
+Limits:    max_think_ratio=4x, max_ratio_inc=2x, max_unclosed_cases=0, max_loop_cases=0 (default)
+Rules:     TB101=0 cases (0 gate) | TB201=0 cases (0 gate) | TB301=0 cases (0 gate)
+
+Budget & Stability Metrics:
+  Metric                  Baseline          Candidate         Delta
+  Mean think tokens       33.0              35.2              +2.2
+  Mean answer tokens      21.6              21.5              -0.1
+  Mean think:answer       1.54x             1.66x             +0.12x
+  Unclosed <think>        0/10 (0.0%)       0/10 (0.0%)       +0.0pp
+  Repetition loops        0/10 (0.0%)       0/10 (0.0%)       +0.0pp
+Exit code: 0

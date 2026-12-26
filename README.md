@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/LeeJUNhao791/edgeeval-bench)](https://github.com/LeeJUNhao791/edgeeval-bench/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-An offline validator, case-by-case comparator, opt-in regression gate, tool-calling schema & quantization drift gate (`tool-drift`), and single-stream (`concurrency=1`) HTTP/ADB device probe for Edge AI evaluation, generating deterministic static JSON + HTML reports.
+An offline validator, case-by-case comparator, opt-in regression gate, tool-calling schema & quantization drift gate (`tool-drift`), reasoning-token budget & stability gate (`think-budget`), and single-stream (`concurrency=1`) HTTP/ADB device probe for Edge AI evaluation, generating deterministic static JSON + HTML reports.
 
 ![EdgeEval-Bench 15-second terminal demo showing validate, compare, gate, and device-probe](docs/assets/edgeeval-bench-demo.gif)
 
@@ -26,6 +26,8 @@ python -m edgeeval compare examples/baseline.json examples/candidate.json --out 
 python -m edgeeval gate examples/baseline.json examples/candidate.json --out demo-gate --max-accuracy-drop-pp 0 --max-ttft-increase-ms 0 --max-rss-increase-mib 50
 python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_traces.jsonl
 python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl --out demo-tool-drift
+python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_degenerated.jsonl
+python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_tuned.jsonl --out demo-think-budget
 python -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --out demo-probe
 python -m edgeeval validate demo-probe/snapshot.json
 python -B -m unittest discover -s tests -v
@@ -35,7 +37,7 @@ python -B -m unittest discover -s tests -v
 
 The output target must not already exist (even an empty directory is refused), and its parent must exist. Choose a new target for each run. Inputs are read-only; previous files are never overwritten or removed. A failed write may leave partial new output, reported in the error; use a fresh directory to retry.
 
-For the [v0.4.0 stable source release](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.4.0), download `edgeeval-bench-source.zip`, `manifest.json` and `SHA256SUMS` together (or clone/checkout `v0.4.0` directly from source). This 44-file bundle includes offline `tool-drift`, sustained `device-probe`, Device Reality Cards, `gate`, and the matching source checker; the ZIP root is `edgeeval-bench/`. See [source release instructions](docs/source-preview.md) for the matching checker, Windows/Linux quick starts and private-input preparation, and [CHANGELOG.md](CHANGELOG.md) for this release's scope. Runtime needs no installation (Python 3.11+ stdlib only); source-bundle building and packaging tests additionally use Git. This is a source release, not a Python package or PyPI distribution.
+For the [v0.5.0 stable source release](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.5.0), download `edgeeval-bench-source.zip`, `manifest.json` and `SHA256SUMS` together (or clone/checkout `v0.5.0` directly from source). This 52-file bundle includes offline `think-budget`, `tool-drift`, sustained `device-probe`, Device Reality Cards, `gate`, and the matching source checker; the ZIP root is `edgeeval-bench/`. See [source release instructions](docs/source-preview.md) for the matching checker, Windows/Linux quick starts and private-input preparation, and [CHANGELOG.md](CHANGELOG.md) for this release's scope. Runtime needs no installation (Python 3.11+ stdlib only); source-bundle building and packaging tests additionally use Git. This is a source release, not a Python package or PyPI distribution.
 
 ## Input v1
 
@@ -162,9 +164,34 @@ python -m edgeeval tool-drift \
 - **Single-file or paired drift mode**: omit `--baseline` for a single-file schema audit against `--min-pass-rate` (default `0.90`), or provide `--baseline` to gate cross-quantization drift against `--max-drift` (default `0.05`).
 - **Offline safety & redaction**: `--format text|json|markdown|html` renders stdout; optional create-only `--out` writes `tool-drift-report.{json,html,md,txt}` with `<USER_HOME>` / `<REDACTED_SECRET>` redaction and script-free CSP-hardened HTML.
 
+## Reasoning-token budget & stability gate (`think-budget`)
+
+`think-budget` is an offline deterministic gate for on-device reasoning models that catches quantization-induced thinking-token bloat, unclosed `<think>` answer starvation, and low-bit repetition loops (single-trace audit or paired baseline-vs-candidate comparison):
+
+![EdgeEval-Bench 15-second think-budget offline demo showing Q4 degenerated FAIL (exit 3) vs Q4 tuned PASS (exit 0)](docs/assets/think-budget-demo.gif)
+
+*Captured offline from the synthetic fixtures in [examples/think_budget/](examples/think_budget/run_demo.py); see the full sanitized output in [think-budget-demo-transcript.txt](docs/assets/think-budget-demo-transcript.txt).*
+
+```sh
+python -m edgeeval think-budget \
+  --baseline examples/think_budget/q8_baseline.jsonl \
+  --candidate examples/think_budget/q4_degenerated.jsonl \
+  --max-think-ratio 4.0 --max-think-ratio-increase 2.0 --out think-budget-out
+```
+
+| Rule | Detection scope |
+|---|---|
+| `TB101` | Reasoning token or think-to-answer ratio bloat (`--max-think-ratio`, `--max-think-tokens`, paired `--max-think-ratio-increase`) |
+| `TB201` | Unclosed `<think>` / `<|thought|>` / `<thought>` tag truncation or `finish_reason == "length"` answer starvation (`--max-unclosed-cases`, `--max-unclosed-rate-pp`) |
+| `TB301` | Low-bit quantization sliding-window clause repetition, cyclic n-gram loops, and trailing 4-gram collapse (`--max-loop-cases`, `--max-loop-rate-pp`, paired loop-rate delta) |
+
+- **Three-state exit contract**: `0` = gate passed, `3` = budget/truncation/loop gate violation (reports written before exit `3`), `2` = invalid arguments, malformed JSON/JSONL, duplicate `case_id`, symlink input or parent traversal (`E_SYMLINK`), or existing `--out` (`E_OUTPUT_EXISTS`).
+- **Multi-format parsing & honest token accounting**: parses `<think>...</think>`, `<|thought|>...<|/thought|>`, `<thought>...</thought>`, prefilled closing tags, and explicit `reasoning_content`/`content`/`tool_calls`/`finish_reason`/`usage`, clearly labeling counts as `exact` (from `usage`) vs `estimated` (deterministic char/word heuristic).
+- **Create-only artifacts & security**: `--format text|json|markdown|html` renders stdout; create-only `--out` writes `think-budget-report.{json,md,html}` with an inline pure-SVG baseline-vs-candidate visual summary chart, zero-script CSP (`script-src 'none'`), and `<USER_HOME>` / `<REDACTED_SECRET>` redaction.
+
 ## Scope
 
-`validate`, `compare`, `gate`, and `tool-drift` read user-prepared fixed JSON/JSONL offline without executing models or certifying statistical significance. Opt-in `device-probe` adds single-stream (`concurrency=1`) loopback HTTP probing and optional ADB `dumpsys`/thermal/`pidof` sampling (or offline `--mock-fixture` replay); it does not certify NPU/GPU delegate execution, airgap isolation, or statistical significance, and mock simulations never constitute real-device evidence. Errors take precedence over gate results; a report-write failure produces no success stdout.
+`validate`, `compare`, `gate`, `tool-drift`, and `think-budget` read user-prepared fixed JSON/JSONL offline without executing models or certifying statistical significance. Opt-in `device-probe` adds single-stream (`concurrency=1`) loopback HTTP probing and optional ADB `dumpsys`/thermal/`pidof` sampling (or offline `--mock-fixture` replay); it does not certify NPU/GPU delegate execution, airgap isolation, or statistical significance, and mock simulations never constitute real-device evidence. Errors take precedence over gate results; a report-write failure produces no success stdout.
 
 CI checks standard-library behavior on Windows and Linux with Python 3.11; local test, mock probe, and browser evidence are recorded separately from physical-device evidence.
 
