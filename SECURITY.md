@@ -4,15 +4,15 @@
 
 | Version | Supported |
 | --- | --- |
-| `0.5.x` | Yes |
-| `< 0.5.0` | No |
+| `0.6.x` | Yes |
+| `< 0.6.0` | No |
 
 ## Scope Boundaries
 
-`edgeeval-bench` validates, compares, gates fixed Snapshot v1 JSON benchmark artifacts, and audits tool-calling JSON Schema drift (`tool-drift`) and reasoning-token budget/truncation/loop regressions (`think-budget`) offline using Python 3.11+ standard library modules, with an opt-in single-stream `device-probe` subcommand for loopback OpenAI-compatible HTTP endpoints and optional ADB `dumpsys`/thermal/`pidof` telemetry sampling.
+`edgeeval-bench` validates, compares, gates fixed Snapshot v1 JSON benchmark artifacts, and audits tool-calling JSON Schema drift (`tool-drift`), reasoning-token budget/truncation/loop regressions (`think-budget`), and multi-turn agent loop thrashing/collapse/efficiency regressions (`loop-drift`) offline using Python 3.11+ standard library modules, with an opt-in single-stream `device-probe` subcommand for loopback OpenAI-compatible HTTP endpoints and optional ADB `dumpsys`/thermal/`pidof` telemetry sampling.
 
-- **Network & subprocess boundaries**: Core commands (`validate`, `compare`, `gate`, `tool-drift`, `think-budget`) run 100% offline with zero network calls. `tool-drift` and `think-budget` reject symlink input files (`E_SYMLINK`, exit `2`; `think-budget` also blocks relative symlink traversal and symlink `--out` parents), enforce create-only `--out` directories (`E_OUTPUT_EXISTS`, exit `2`), and bound input size/records/depth (16 MiB, 10,000 cases, depth 32). `device-probe` restricts `--endpoint` to loopback hosts (`localhost`, `127.0.0.0/8`, `::1`) without embedded credentials, validates `--adb` serials against `SERIAL_RE` (rejecting whitespace, NUL, and leading `-` flags), invokes `adb -s <serial>` with `shell=False` and explicit timeouts, validates Android package names, enforces the 16 MiB snapshot cap, and refuses to overwrite existing `--out` paths (`E_OUTPUT_EXISTS`).
-- **Report safety**: Generated `probe-report.html`, `device-reality-card.html`, `tool-drift-report.html`, and `think-budget-report.html` files are zero-script, CSP-hardened offline HTML artifacts (`think-budget-report.html` enforces `script-src 'none'` alongside inline pure-SVG charts); `tool-drift` and `think-budget` reports and errors redact host home paths (`<USER_HOME>`) and secret tokens (`<REDACTED_SECRET>`).
+- **Network & subprocess boundaries**: Core commands (`validate`, `compare`, `gate`, `tool-drift`, `think-budget`, `loop-drift`) run 100% offline with zero network calls. `tool-drift`, `think-budget`, and `loop-drift` reject symlink input files (`E_SYMLINK`, exit `2`; `think-budget` and `loop-drift` also block relative symlink traversal and symlink `--out` parents), enforce create-only `--out` directories (`E_OUTPUT_EXISTS`, exit `2`), and bound input size/records/depth (16 MiB, 10,000 cases/trajectories, depth 32). `device-probe` restricts `--endpoint` to loopback hosts (`localhost`, `127.0.0.0/8`, `::1`) without embedded credentials, validates `--adb` serials against `SERIAL_RE` (rejecting whitespace, NUL, and leading `-` flags), invokes `adb -s <serial>` with `shell=False` and explicit timeouts, validates Android package names, enforces the 16 MiB snapshot cap, and refuses to overwrite existing `--out` paths (`E_OUTPUT_EXISTS`).
+- **Report safety**: Generated `probe-report.html`, `device-reality-card.html`, `tool-drift-report.html`, `think-budget-report.html`, and `loop-drift-report.html` files are zero-script, CSP-hardened offline HTML artifacts (`think-budget-report.html` and `loop-drift-report.html` enforce `script-src 'none'` alongside inline pure-SVG charts/timelines); `tool-drift`, `think-budget`, and `loop-drift` reports and errors redact host home paths (`<USER_HOME>`) and secret tokens (`<REDACTED_SECRET>`).
 
 ## Reporting a Vulnerability
 

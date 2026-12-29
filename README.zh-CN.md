@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/LeeJUNhao791/edgeeval-bench)](https://github.com/LeeJUNhao791/edgeeval-bench/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-基于 Python 3.11+ 标准库的端侧模型评测工具：支持固定 JSON v1 离线严格校验、逐用例对比、自选回归门禁、离线工具调用 Schema 与量化漂移门禁（`tool-drift`）、离线思考预算与量化退化门禁（`think-budget`），以及单并发（`concurrency=1`）本地 HTTP/ADB 实机探针（`device-probe`），输出确定性的静态 JSON 与 HTML 报告。
+基于 Python 3.11+ 标准库的端侧模型评测工具：支持固定 JSON v1 离线严格校验、逐用例对比、自选回归门禁、离线工具调用 Schema 与量化漂移门禁（`tool-drift`）、离线思考预算与量化退化门禁（`think-budget`）、多轮 Agent 循环退化与效率门禁（`loop-drift`），以及单并发（`concurrency=1`）本地 HTTP/ADB 实机探针（`device-probe`），输出确定性的静态 JSON 与 HTML 报告。
 
 ![EdgeEval-Bench 15 秒终端实机演示（validate、compare、gate 与 device-probe）](docs/assets/edgeeval-bench-demo.gif)
 
@@ -28,6 +28,8 @@ python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --b
 python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl --out demo-tool-drift
 python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_degenerated.jsonl
 python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_tuned.jsonl --out demo-think-budget
+python -m edgeeval loop-drift --baseline examples/loop_drift/q8_clean_loops.jsonl --candidate examples/loop_drift/q4km_thrashing_loops.jsonl
+python -m edgeeval loop-drift --baseline examples/loop_drift/q8_clean_loops.jsonl --candidate examples/loop_drift/q4km_tuned_loops.jsonl --out demo-loop-drift
 python -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --out demo-probe
 python -m edgeeval validate demo-probe/snapshot.json
 python -B -m unittest discover -s tests -v
@@ -37,7 +39,7 @@ python -B -m unittest discover -s tests -v
 
 目标目录必须不存在（空目录也拒绝），父目录必须已存在。重跑时换一个新目录。工具只读输入，不覆盖或删除已有文件；写入失败可能保留部分新产物，错误会说明，重试也须选择新目录。
 
-针对 [v0.5.0 稳定源码发布版](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.5.0)，请同时下载对应的 `edgeeval-bench-source.zip`、`manifest.json` 和 `SHA256SUMS`（或直接从源码克隆并检出 `v0.5.0`）。该 52 文件压缩包包含离线 `think-budget`、`tool-drift`、持续 `device-probe`、Device Reality Card、`gate` 与匹配的源码检查器，ZIP 根目录为 `edgeeval-bench/`。请按 [源码发布说明](docs/source-preview.md) 中的匹配检查器、Windows/Linux 快速启动及私有数据准备流程检查后运行，并参阅 [CHANGELOG.md](CHANGELOG.md) 了解本版本范围。运行时无需安装（仅需 Python 3.11+ 标准库）；构建源码包与打包测试另需 Git。本版本以源码 ZIP 分发，不通过 PyPI 或 Python 包形式分发。
+针对 [v0.6.0 稳定源码发布版](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.6.0)，请同时下载对应的 `edgeeval-bench-source.zip`、`manifest.json` 和 `SHA256SUMS`（或直接从源码克隆并检出 `v0.6.0`）。该 60 文件压缩包包含离线 `loop-drift`、`think-budget`、`tool-drift`、持续 `device-probe`、Device Reality Card、`gate` 与匹配的源码检查器，ZIP 根目录为 `edgeeval-bench/`。请按 [源码发布说明](docs/source-preview.md) 中的匹配检查器、Windows/Linux 快速启动及私有数据准备流程检查后运行，并参阅 [CHANGELOG.md](CHANGELOG.md) 了解本版本范围。运行时无需安装（仅需 Python 3.11+ 标准库）；构建源码包与打包测试另需 Git。本版本以源码 ZIP 分发，不通过 PyPI 或 Python 包形式分发。
 
 ## 输入约定（v1）
 
@@ -189,9 +191,35 @@ python -m edgeeval think-budget \
 - **多标签解析与诚实 Token 标注**：解析 `<think>...</think>`、`<|thought|>...<|/thought|>`、`<thought>...</thought>`、预填闭合标签以及显式 `reasoning_content`/`content`/`tool_calls`/`finish_reason`/`usage`，明确区分 `exact`（源自 `usage`）与 `estimated`（确定性字符/词启发式）。
 - **只创建产物与安全加固**：`--format text|json|markdown|html` 控制标准输出；只创建新目录的 `--out` 写入 `think-budget-report.{json,md,html}`，内置纯 SVG 基线-候选对比汇总图、无脚本 CSP（`script-src 'none'`）以及 `<USER_HOME>` / `<REDACTED_SECRET>` 脱敏。
 
+## 多轮 Agent 循环退化与效率门禁（`loop-drift`）
+
+`loop-drift` 面向端侧量化小模型与多轮 Agent 轨迹提供离线确定性门禁，拦截无进展空转循环、后期轮次 Schema 契约塌缩、无视报错盲目重试以及管家型 Token 浪费（支持单文件审计或基线-候选配对回归对比）：
+
+![EdgeEval-Bench 15 秒 loop-drift 离线演示（Q4_K_M 空转退化失败退出码 3 对比 Q4_K_M 调优通过退出码 0）](docs/assets/loop-drift-demo.gif)
+
+*由 [examples/loop_drift/run_demo.py](examples/loop_drift/run_demo.py) 离线实跑合成夹具录制；完整脱敏输出见 [loop-drift-demo-transcript.txt](docs/assets/loop-drift-demo-transcript.txt)。*
+
+```sh
+python -m edgeeval loop-drift \
+  --baseline examples/loop_drift/q8_clean_loops.jsonl \
+  --candidate examples/loop_drift/q4km_thrashing_loops.jsonl \
+  --max-thrash-rate 0.15 --max-late-drop-pp 10 --max-error-blind-retries 0 --max-housekeeping-ratio 0.25 --out loop-drift-out
+```
+
+| 规则 | 检测内容 |
+|---|---|
+| `LD101` | 连续或周期性重复相同 `(tool_name, normalized_args)` 且零工作区/状态进展的空转循环（`repeat_thrash_rate`、`max_consecutive_noops`） |
+| `LD201` | 早期轮次（`turn <= 3`）对比后期轮次（`turn >= 4`）的工具调用 JSON/Schema 合规塌缩（`late_turn_schema_drop_pp`、可选 `--schema` 与 `--min-late-turns`） |
+| `LD301` | 忽略上一轮报错并盲目重试失败工具、幻觉 CLI 参数（`unknown flag`）或缺失/拒访路径（`error_blind_retry_count`、`error_blind_retry_rate`） |
+| `LD401` | 管家/无效空转 Token 占比（`housekeeping_token_ratio`）与单步进展 Token 成本（`tokens_per_progress_step`）效率回归 |
+
+- **四态退出码契约**：`0` = 门禁通过，`3` = 检测到循环退化或效率回归（在退出 `3` 前写出报告），`4` = 配置 `--min-late-turns` 且后期轮次不足（无回归时），`2` = 非法参数、损坏 JSON/JSONL、重复 `case_id`、软链接输入或父目录穿越（`E_SYMLINK`）或 `--out` 已存在（`E_OUTPUT_EXISTS`）。
+- **多格式轨迹与诚实计数**：兼容 JSONL 或 JSON（数组、包装对象或单条轨迹），支持扁平 `tool_name`/`arguments` 与嵌套 OpenAI `tool_calls`，明确标注 `exact`（源自每轮 `tokens`/`usage`）与 `estimated` 启发式计数。
+- **只创建产物与纯 SVG 时间轴**：`--format text|json|markdown|html` 控制标准输出；只创建新目录的 `--out` 写入 `loop-drift-report.{json,md,html}`，内置纯 SVG **多轮循环塌缩时间轴**、无脚本 CSP（`script-src 'none'`）与 `<USER_HOME>` / `<REDACTED_SECRET>` 脱敏。
+
 ## 范围与边界
 
-`validate`、`compare`、`gate`、`tool-drift` 与 `think-budget` 仅离线处理用户准备的固定 JSON/JSONL，不执行模型，也不作统计显著性证明。自选 `device-probe` 子命令提供单并发（`concurrency=1`）本地回环 HTTP 探针及可选 ADB `dumpsys`/温度/`pidof` 采样（或 `--mock-fixture` 离线确定性回放）；它不认证 NPU/GPU 硬件加速、不核验断网隔离、不作统计显著性证明，且 mock 模拟结果绝不冒充真机实测证据。输入/输出错误优先于门禁结果；报告写入失败时不会输出成功 stdout。
+`validate`、`compare`、`gate`、`tool-drift`、`think-budget` 与 `loop-drift` 仅离线处理用户准备的固定 JSON/JSONL，不执行模型，也不作统计显著性证明。自选 `device-probe` 子命令提供单并发（`concurrency=1`）本地回环 HTTP 探针及可选 ADB `dumpsys`/温度/`pidof` 采样（或 `--mock-fixture` 离线确定性回放）；它不认证 NPU/GPU 硬件加速、不核验断网隔离、不作统计显著性证明，且 mock 模拟结果绝不冒充真机实测证据。输入/输出错误优先于门禁结果；报告写入失败时不会输出成功 stdout。
 
 CI 在 Windows 与 Linux 的 Python 3.11 环境下检查标准库行为；本地测试、mock 探针与浏览器检查证据独立于真机实测证据单独记录。
 

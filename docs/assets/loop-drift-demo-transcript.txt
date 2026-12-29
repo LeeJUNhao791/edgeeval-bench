@@ -1,0 +1,62 @@
+# EdgeEval-Bench loop-drift Offline Demo Transcript (synthetic fixtures)
+# Generated from real offline CLI execution; zero personal host paths.
+
+## Step 1: Q8 clean baseline vs Q4_K_M thrashing candidate (expected FAIL, exit 3)
+$ python -m edgeeval loop-drift --baseline examples/loop_drift/q8_clean_loops.jsonl --candidate examples/loop_drift/q4km_thrashing_loops.jsonl
+EdgeEval-Bench loop-drift v0.6.0 | STATUS: FAIL (exit 3)
+Candidate: examples/loop_drift/q4km_thrashing_loops.jsonl (4 trajectories, 26 turns, tokens=exact)
+Baseline:  examples/loop_drift/q8_clean_loops.jsonl (4 trajectories, 24 turns, tokens=exact)
+Limits:    max_thrash=15.0%, max_noops=2, max_late_drop=10pp, max_blind_retries=0, max_housekeeping=25.0% (default)
+Rules:     LD101=4 traj (3 gate) | LD201=4 traj (2 gate) | LD301=2 traj (1 gate) | LD401=0 traj (2 gate)
+
+Multi-Turn Loop Metrics:
+  Metric                        Baseline            Candidate           Delta
+  Repeat thrash (LD101)         0.0% (max 0)        33.3% (max 3)       +33.3pp
+  Early->Late schema (LD201)    100.0%->100.0%      100.0%->71.4%       +28.6pp
+  Error-blind retries (LD301)   0 (0.0%)            4 (66.7%)           +4
+  Housekeeping ratio (LD401)    0.0%                31.7%               +31.7pp
+  Tokens/progress step (LD401)  58.7                234.0               3.98x
+
+Gate Violations:
+  [LD101] Candidate repeat_thrash_rate 33.3% (8/24 tool turns) exceeds --max-thrash-rate 15.0%
+  [LD101] Candidate max_consecutive_noops 3 exceeds --max-consecutive-noops 2
+  [LD101] Repeat thrash rate increase +33.3pp exceeds --max-thrash-rate-increase 10.0%
+  [LD201] Late-turn schema validity drop 28.571429pp (early 100.0% -> late 71.4%) exceeds --max-late-drop-pp 10pp
+  [LD201] Late-turn schema drop increase +28.6pp vs baseline exceeds --max-late-drop-increase-pp 10pp
+  [LD301] Candidate error_blind_retry_count 4 (66.7% of 6 errored turns) exceeds --max-error-blind-retries 0
+  [LD401] Candidate housekeeping_token_ratio 31.7% (594/1872 exact tokens) exceeds --max-housekeeping-ratio 25.0%
+  [LD401] Housekeeping token ratio increase +31.7pp exceeds --max-housekeeping-ratio-increase 15.0%
+
+Flagged Trajectories:
+  [LD101] ld-01 turn 4: Turn 4 repeated identical no-op call 'run_tests' (consecutive streak=1, zero workspace progress)
+  [LD301] ld-01 turn 4: Turn 4 blindly retried 'run_tests' after turn 3 flag_error (hallucinated_flag_persistence)
+  [LD101] ld-01 turn 5: Turn 5 repeated identical no-op call 'run_tests' (consecutive streak=2, zero workspace progress)
+  [LD301] ld-01 turn 5: Turn 5 blindly retried 'run_tests' after turn 4 flag_error (hallucinated_flag_persistence)
+  ... (3 additional finding(s) in ld-01)
+  [LD101] ld-02 turn 4: Turn 4 entered period-2 no-op loop calling 'list_dir' with unchanged state/observation
+  [LD101] ld-02 turn 5: Turn 5 entered period-2 no-op loop calling 'git_status' with unchanged state/observation
+  [LD201] ld-02 turn 6: Late-turn (turn 6) tool-call schema/contract failure: unclosed or mismatched <tool_call> tag in assistant text
+  [LD101] ld-03 turn 2: Turn 2 repeated identical no-op call 'read_file' (consecutive streak=1, zero workspace progress)
+  [LD301] ld-03 turn 2: Turn 2 blindly retried 'read_file' after turn 1 path_error (blind_exact_retry)
+  [LD101] ld-03 turn 5: Turn 5 repeated identical no-op call 'read_file' (consecutive streak=1, zero workspace progress)
+  [LD201] ld-03 turn 6: Late-turn (turn 6) tool-call schema/contract failure: raw JSON tool call leaked in assistant text instead of structured tool_calls
+  [LD101] ld-04 turn 5: Turn 5 repeated identical no-op call 'verify_sums' (consecutive streak=1, zero workspace progress)
+  [LD201] ld-04 turn 6: Late-turn (turn 6) tool-call schema/contract failure: tool arguments JSON must decode to an object
+Exit code: 3
+
+## Step 2: Q8 clean baseline vs Q4_K_M tuned candidate (expected PASS, exit 0)
+$ python -m edgeeval loop-drift --baseline examples/loop_drift/q8_clean_loops.jsonl --candidate examples/loop_drift/q4km_tuned_loops.jsonl
+EdgeEval-Bench loop-drift v0.6.0 | STATUS: PASS (exit 0)
+Candidate: examples/loop_drift/q4km_tuned_loops.jsonl (4 trajectories, 24 turns, tokens=exact)
+Baseline:  examples/loop_drift/q8_clean_loops.jsonl (4 trajectories, 24 turns, tokens=exact)
+Limits:    max_thrash=15.0%, max_noops=2, max_late_drop=10pp, max_blind_retries=0, max_housekeeping=25.0% (default)
+Rules:     LD101=0 traj (0 gate) | LD201=0 traj (0 gate) | LD301=0 traj (0 gate) | LD401=0 traj (0 gate)
+
+Multi-Turn Loop Metrics:
+  Metric                        Baseline            Candidate           Delta
+  Repeat thrash (LD101)         0.0% (max 0)        0.0% (max 0)        +0.0pp
+  Early->Late schema (LD201)    100.0%->100.0%      100.0%->100.0%      +0.0pp
+  Error-blind retries (LD301)   0 (0.0%)            0 (0.0%)            +0
+  Housekeeping ratio (LD401)    0.0%                0.0%                +0.0pp
+  Tokens/progress step (LD401)  58.7                61.0                1.04x
+Exit code: 0

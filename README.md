@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/LeeJUNhao791/edgeeval-bench)](https://github.com/LeeJUNhao791/edgeeval-bench/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-An offline validator, case-by-case comparator, opt-in regression gate, tool-calling schema & quantization drift gate (`tool-drift`), reasoning-token budget & stability gate (`think-budget`), and single-stream (`concurrency=1`) HTTP/ADB device probe for Edge AI evaluation, generating deterministic static JSON + HTML reports.
+An offline validator, case-by-case comparator, opt-in regression gate, tool-calling schema & quantization drift gate (`tool-drift`), reasoning-token budget & stability gate (`think-budget`), multi-turn agent loop thrashing & collapse gate (`loop-drift`), and single-stream (`concurrency=1`) HTTP/ADB device probe for Edge AI evaluation, generating deterministic static JSON + HTML reports.
 
 ![EdgeEval-Bench 15-second terminal demo showing validate, compare, gate, and device-probe](docs/assets/edgeeval-bench-demo.gif)
 
@@ -28,6 +28,8 @@ python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --b
 python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl --out demo-tool-drift
 python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_degenerated.jsonl
 python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_tuned.jsonl --out demo-think-budget
+python -m edgeeval loop-drift --baseline examples/loop_drift/q8_clean_loops.jsonl --candidate examples/loop_drift/q4km_thrashing_loops.jsonl
+python -m edgeeval loop-drift --baseline examples/loop_drift/q8_clean_loops.jsonl --candidate examples/loop_drift/q4km_tuned_loops.jsonl --out demo-loop-drift
 python -m edgeeval device-probe --mock-fixture examples/mock_probe_fixture.json --suite examples/tool_call_suite.json --package com.example.edgeeval --out demo-probe
 python -m edgeeval validate demo-probe/snapshot.json
 python -B -m unittest discover -s tests -v
@@ -37,7 +39,7 @@ python -B -m unittest discover -s tests -v
 
 The output target must not already exist (even an empty directory is refused), and its parent must exist. Choose a new target for each run. Inputs are read-only; previous files are never overwritten or removed. A failed write may leave partial new output, reported in the error; use a fresh directory to retry.
 
-For the [v0.5.0 stable source release](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.5.0), download `edgeeval-bench-source.zip`, `manifest.json` and `SHA256SUMS` together (or clone/checkout `v0.5.0` directly from source). This 52-file bundle includes offline `think-budget`, `tool-drift`, sustained `device-probe`, Device Reality Cards, `gate`, and the matching source checker; the ZIP root is `edgeeval-bench/`. See [source release instructions](docs/source-preview.md) for the matching checker, Windows/Linux quick starts and private-input preparation, and [CHANGELOG.md](CHANGELOG.md) for this release's scope. Runtime needs no installation (Python 3.11+ stdlib only); source-bundle building and packaging tests additionally use Git. This is a source release, not a Python package or PyPI distribution.
+For the [v0.6.0 stable source release](https://github.com/LeeJUNhao791/edgeeval-bench/releases/tag/v0.6.0), download `edgeeval-bench-source.zip`, `manifest.json` and `SHA256SUMS` together (or clone/checkout `v0.6.0` directly from source). This 60-file bundle includes offline `loop-drift`, `think-budget`, `tool-drift`, sustained `device-probe`, Device Reality Cards, `gate`, and the matching source checker; the ZIP root is `edgeeval-bench/`. See [source release instructions](docs/source-preview.md) for the matching checker, Windows/Linux quick starts and private-input preparation, and [CHANGELOG.md](CHANGELOG.md) for this release's scope. Runtime needs no installation (Python 3.11+ stdlib only); source-bundle building and packaging tests additionally use Git. This is a source release, not a Python package or PyPI distribution.
 
 ## Input v1
 
@@ -189,9 +191,35 @@ python -m edgeeval think-budget \
 - **Multi-format parsing & honest token accounting**: parses `<think>...</think>`, `<|thought|>...<|/thought|>`, `<thought>...</thought>`, prefilled closing tags, and explicit `reasoning_content`/`content`/`tool_calls`/`finish_reason`/`usage`, clearly labeling counts as `exact` (from `usage`) vs `estimated` (deterministic char/word heuristic).
 - **Create-only artifacts & security**: `--format text|json|markdown|html` renders stdout; create-only `--out` writes `think-budget-report.{json,md,html}` with an inline pure-SVG baseline-vs-candidate visual summary chart, zero-script CSP (`script-src 'none'`), and `<USER_HOME>` / `<REDACTED_SECRET>` redaction.
 
+## Multi-turn agent loop drift gate (`loop-drift`)
+
+`loop-drift` is an offline deterministic gate for multi-turn agent trajectories that detects quantized/small-LLM no-op tool thrashing, early-vs-late turn schema collapse, error-blind retries, and housekeeping token waste (single-trace audit or paired baseline-vs-candidate regression comparison):
+
+![EdgeEval-Bench 15-second loop-drift offline demo showing Q4_K_M thrashing FAIL (exit 3) vs Q4_K_M tuned PASS (exit 0)](docs/assets/loop-drift-demo.gif)
+
+*Captured offline from the synthetic fixtures in [examples/loop_drift/](examples/loop_drift/run_demo.py); see the full sanitized output in [loop-drift-demo-transcript.txt](docs/assets/loop-drift-demo-transcript.txt).*
+
+```sh
+python -m edgeeval loop-drift \
+  --baseline examples/loop_drift/q8_clean_loops.jsonl \
+  --candidate examples/loop_drift/q4km_thrashing_loops.jsonl \
+  --max-thrash-rate 0.15 --max-late-drop-pp 10 --max-error-blind-retries 0 --max-housekeeping-ratio 0.25 --out loop-drift-out
+```
+
+| Rule | Detection scope |
+|---|---|
+| `LD101` | Consecutive or periodic identical `(tool_name, normalized_args)` calls with zero state/workspace progress (`repeat_thrash_rate`, `max_consecutive_noops`) |
+| `LD201` | Early (`turn <= 3`) vs late (`turn >= 4`) tool-call JSON/schema validity degradation (`late_turn_schema_drop_pp`, optional `--schema`, `--min-late-turns`) |
+| `LD301` | Error-blind retries repeating failing tools, hallucinated CLI flags (`unknown flag`), or missing/denied paths (`error_blind_retry_count`, `error_blind_retry_rate`) |
+| `LD401` | Housekeeping/waste token share (`housekeeping_token_ratio`) and `tokens_per_progress_step` efficiency regression vs baseline |
+
+- **Four-state exit contract**: `0` = gate passed, `3` = loop-drift regression/violation (reports written before exit `3`), `4` = insufficient late turns when `--min-late-turns` is unmet and no regression fired, `2` = invalid arguments, malformed JSON/JSONL, duplicate `case_id`, symlink input or parent traversal (`E_SYMLINK`), or existing `--out` (`E_OUTPUT_EXISTS`).
+- **Flexible traces & honest accounting**: parses JSONL or JSON (array, wrapper object, or single trajectory), supports flat `tool_name`/`arguments` and nested OpenAI `tool_calls`, and labels token accounting as `exact` (from per-turn `tokens`/`usage`) vs `estimated`.
+- **Create-only artifacts & pure-SVG timeline**: `--format text|json|markdown|html` renders stdout; create-only `--out` writes `loop-drift-report.{json,md,html}` with an inline pure-SVG **Multi-Turn Loop Collapse Timeline**, zero-script CSP (`script-src 'none'`), and `<USER_HOME>` / `<REDACTED_SECRET>` redaction.
+
 ## Scope
 
-`validate`, `compare`, `gate`, `tool-drift`, and `think-budget` read user-prepared fixed JSON/JSONL offline without executing models or certifying statistical significance. Opt-in `device-probe` adds single-stream (`concurrency=1`) loopback HTTP probing and optional ADB `dumpsys`/thermal/`pidof` sampling (or offline `--mock-fixture` replay); it does not certify NPU/GPU delegate execution, airgap isolation, or statistical significance, and mock simulations never constitute real-device evidence. Errors take precedence over gate results; a report-write failure produces no success stdout.
+`validate`, `compare`, `gate`, `tool-drift`, `think-budget`, and `loop-drift` read user-prepared fixed JSON/JSONL offline without executing models or certifying statistical significance. Opt-in `device-probe` adds single-stream (`concurrency=1`) loopback HTTP probing and optional ADB `dumpsys`/thermal/`pidof` sampling (or offline `--mock-fixture` replay); it does not certify NPU/GPU delegate execution, airgap isolation, or statistical significance, and mock simulations never constitute real-device evidence. Errors take precedence over gate results; a report-write failure produces no success stdout.
 
 CI checks standard-library behavior on Windows and Linux with Python 3.11; local test, mock probe, and browser evidence are recorded separately from physical-device evidence.
 

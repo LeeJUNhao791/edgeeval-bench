@@ -21,6 +21,7 @@ jobs:
       - run: python -m edgeeval validate probe-smoke/snapshot.json
       - run: python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl --out tool-drift-smoke
       - run: python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_tuned.jsonl --out think-budget-smoke
+      - run: python -m edgeeval loop-drift --baseline examples/loop_drift/q8_clean_loops.jsonl --candidate examples/loop_drift/q4km_tuned_loops.jsonl --out loop-drift-smoke
       - run: python scripts/build_source.py --ref ${{ github.sha }} --output-dir ../source-preview
       - run: python scripts/check_source_bundle.py --bundle-dir ../source-preview --output-dir ../source-unpacked
       - run: python -m unittest discover -s tests -v
@@ -38,6 +39,8 @@ jobs:
       - run: python -m edgeeval tool-drift --schema examples/tool_drift/mobile_tools.json --baseline examples/tool_drift/q8_traces.jsonl --candidate examples/tool_drift/q4km_gbnf_traces.jsonl --out tool-drift-smoke
         working-directory: ../source-unpacked/edgeeval-bench
       - run: python -m edgeeval think-budget --baseline examples/think_budget/q8_baseline.jsonl --candidate examples/think_budget/q4_tuned.jsonl --out think-budget-smoke
+        working-directory: ../source-unpacked/edgeeval-bench
+      - run: python -m edgeeval loop-drift --baseline examples/loop_drift/q8_clean_loops.jsonl --candidate examples/loop_drift/q4km_tuned_loops.jsonl --out loop-drift-smoke
         working-directory: ../source-unpacked/edgeeval-bench
       - run: >-
           python -c "import json, subprocess, sys; r = subprocess.run([sys.executable, '-m', 'edgeeval', 'compare', 'examples/baseline.json', 'examples/candidate.json', '--out', 'comparison'], capture_output=True, text=True); assert r.returncode == 2 and not r.stdout and json.loads(r.stderr)['error']['code'] == 'E_OUTPUT_EXISTS', r"

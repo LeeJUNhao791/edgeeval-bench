@@ -12,6 +12,12 @@ import uuid
 
 from .core import EdgeEvalError, MAX_BYTES, compare, parse_snapshot
 from .gate import evaluate_gate, parse_limit, parse_min_pairs
+from .loop_drift import (
+    format_report as format_loop_drift,
+    parse_pos_int_arg,
+    preflight_loop_drift_out,
+    run_loop_drift,
+)
 from .probe import run_device_probe
 from .report import build_report, render_html, report_json
 from .think_budget import (
@@ -104,7 +110,7 @@ def _preflight_new_dir(out):
 
 
 def main(argv=None):
-    parser = Parser(description="Validate, compare, probe, and audit tool-drift and think-budget regressions.")
+    parser = Parser(description="Validate, compare, probe, and audit tool-drift, think-budget, and loop-drift regressions.")
     commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
     check = commands.add_parser("validate", help="Validate a fixed JSON v1 saved run")
     check.add_argument("input")
@@ -222,12 +228,92 @@ def main(argv=None):
     )
     tb.add_argument("--out", help="Optional new output directory for static JSON/Markdown/HTML reports")
 
+    ld = commands.add_parser(
+        "loop-drift",
+        help="Offline deterministic gate for multi-turn agent loop thrashing, late-turn schema collapse, error-blind retries, and token efficiency",
+    )
+    ld.add_argument("--baseline", help="Optional baseline JSONL/JSON multi-turn trace file (e.g. Q8) for paired comparison")
+    ld.add_argument("--candidate", required=True, help="Candidate JSONL/JSON multi-turn trace file (e.g. Q4_K_M)")
+    ld.add_argument("--schema", help="Optional tool definitions JSON schema file for strict argument validation")
+    ld.add_argument(
+        "--max-thrash-rate",
+        type=lambda token: parse_rate_arg(token, "max-thrash-rate"),
+        help="Maximum allowed candidate repeat_thrash_rate in [0, 1] (LD101; default: 0.15 when no LD101 limit is specified)",
+    )
+    ld.add_argument(
+        "--max-consecutive-noops",
+        type=lambda token: parse_nonneg_int_arg(token, "max-consecutive-noops", 500),
+        help="Maximum allowed consecutive identical no-op tool streak (LD101; default: 2 when no LD101 limit is specified)",
+    )
+    ld.add_argument(
+        "--max-thrash-rate-increase",
+        type=lambda token: parse_rate_arg(token, "max-thrash-rate-increase"),
+        help="Paired-mode maximum allowed candidate-minus-baseline repeat_thrash_rate increase in [0, 1] (LD101)",
+    )
+    ld.add_argument(
+        "--max-late-drop-pp",
+        type=lambda token: parse_nonneg_decimal_arg(token, "max-late-drop-pp", Decimal(100)),
+        help="Maximum allowed early-to-late (turn <= 3 vs >= 4) schema validity drop in percentage points [0, 100] (LD201; default: 10)",
+    )
+    ld.add_argument(
+        "--max-late-drop-increase-pp",
+        type=lambda token: parse_nonneg_decimal_arg(token, "max-late-drop-increase-pp", Decimal(100)),
+        help="Paired-mode maximum allowed late-turn schema drop increase vs baseline in percentage points [0, 100] (LD201)",
+    )
+    ld.add_argument(
+        "--min-late-turns",
+        type=lambda token: parse_pos_int_arg(token, "min-late-turns"),
+        help="Optional minimum candidate schema-checked late turns (turn >= 4); below yields insufficient_data (exit 4)",
+    )
+    ld.add_argument(
+        "--max-error-blind-retries",
+        type=lambda token: parse_nonneg_int_arg(token, "max-error-blind-retries", 50_000),
+        help="Maximum allowed error-blind retry turns (LD301; default: 0 when no LD301 limit is specified)",
+    )
+    ld.add_argument(
+        "--max-error-blind-retry-rate",
+        type=lambda token: parse_rate_arg(token, "max-error-blind-retry-rate"),
+        help="Optional maximum allowed error-blind retry rate in [0, 1] (LD301)",
+    )
+    ld.add_argument(
+        "--max-error-blind-retry-increase",
+        type=lambda token: parse_nonneg_int_arg(token, "max-error-blind-retry-increase", 50_000),
+        help="Paired-mode optional maximum allowed candidate-minus-baseline error-blind retry increase (LD301)",
+    )
+    ld.add_argument(
+        "--max-housekeeping-ratio",
+        type=lambda token: parse_rate_arg(token, "max-housekeeping-ratio"),
+        help="Maximum allowed candidate housekeeping_token_ratio in [0, 1] (LD401; default: 0.25 when no LD401 limit is specified)",
+    )
+    ld.add_argument(
+        "--max-housekeeping-ratio-increase",
+        type=lambda token: parse_rate_arg(token, "max-housekeeping-ratio-increase"),
+        help="Paired-mode maximum allowed candidate-minus-baseline housekeeping_token_ratio increase in [0, 1] (LD401)",
+    )
+    ld.add_argument(
+        "--max-tokens-per-progress",
+        type=lambda token: parse_nonneg_decimal_arg(token, "max-tokens-per-progress", Decimal(10**18)),
+        help="Optional maximum allowed candidate tokens_per_progress_step (LD401)",
+    )
+    ld.add_argument(
+        "--max-tokens-per-progress-multiplier",
+        type=lambda token: parse_nonneg_decimal_arg(token, "max-tokens-per-progress-multiplier", Decimal(10**18)),
+        help="Paired-mode optional maximum allowed candidate/baseline tokens_per_progress_step multiplier (LD401)",
+    )
+    ld.add_argument(
+        "--format",
+        choices=VALID_FORMATS,
+        default="text",
+        help="Stdout report format: text, json, markdown, or html (default: text)",
+    )
+    ld.add_argument("--out", help="Optional new output directory for static JSON/Markdown/HTML reports")
+
     raw_argv = list(argv) if argv is not None else sys.argv[1:]
-    is_redacted_audit = bool(raw_argv and raw_argv[0] in ("tool-drift", "think-budget"))
+    is_redacted_audit = bool(raw_argv and raw_argv[0] in ("tool-drift", "think-budget", "loop-drift"))
     failure_session = os.environ.get("DROID_CHAOS_SESSION_ID")
     try:
         args = parser.parse_args(argv)
-        is_redacted_audit = args.command in ("tool-drift", "think-budget")
+        is_redacted_audit = args.command in ("tool-drift", "think-budget", "loop-drift")
         if args.command == "device-probe":
             if args.session_id is None:
                 args.session_id = failure_session if failure_session is not None else f"session-{uuid.uuid4().hex}"
@@ -296,6 +382,43 @@ def main(argv=None):
                 rendered += f"Artifacts: {redact_path(out_dir)}/think-budget-report.{{json,md,html}}\n"
             sys.stdout.write(rendered)
             return tb_report["exit_code"]
+        if args.command == "loop-drift":
+            if args.out is not None:
+                preflight_loop_drift_out(args.out)
+            ld_report = run_loop_drift(
+                candidate_path=args.candidate,
+                baseline_path=args.baseline,
+                schema_path=args.schema,
+                max_thrash_rate=args.max_thrash_rate,
+                max_consecutive_noops=args.max_consecutive_noops,
+                max_thrash_rate_increase=args.max_thrash_rate_increase,
+                max_late_drop_pp=args.max_late_drop_pp,
+                max_late_drop_increase_pp=args.max_late_drop_increase_pp,
+                min_late_turns=args.min_late_turns,
+                max_error_blind_retries=args.max_error_blind_retries,
+                max_error_blind_retry_rate=args.max_error_blind_retry_rate,
+                max_error_blind_retry_increase=args.max_error_blind_retry_increase,
+                max_housekeeping_ratio=args.max_housekeeping_ratio,
+                max_housekeeping_ratio_increase=args.max_housekeeping_ratio_increase,
+                max_tokens_per_progress=args.max_tokens_per_progress,
+                max_tokens_per_progress_multiplier=args.max_tokens_per_progress_multiplier,
+            )
+            if args.out is not None:
+                out_dir = _write_output_files(
+                    args.out,
+                    (
+                        ("loop-drift-report.json", format_loop_drift(ld_report, "json")),
+                        ("loop-drift-report.md", format_loop_drift(ld_report, "markdown")),
+                        ("loop-drift-report.html", format_loop_drift(ld_report, "html")),
+                    ),
+                )
+            else:
+                out_dir = None
+            rendered = format_loop_drift(ld_report, args.format)
+            if out_dir is not None and args.format == "text":
+                rendered += f"Artifacts: {redact_path(out_dir)}/loop-drift-report.{{json,md,html}}\n"
+            sys.stdout.write(rendered)
+            return ld_report["exit_code"]
         if args.command == "validate":
             value, info = read_run(args.input)
             result = dict(valid=True, schema_version=1, run_id=value["run_id"], case_count=len(value["cases"]),

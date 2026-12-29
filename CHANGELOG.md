@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.6.0] - 2026-12-29
+
+Feature release adding the offline deterministic multi-turn agent loop thrashing, late-turn schema collapse, error-blind retry, and token-to-progress efficiency gate (`loop-drift`, `edgeeval.__version__ == "0.6.0"`).
+
+### Added
+- Add offline deterministic `loop-drift` CLI subcommand (`edgeeval/loop_drift.py`) using Python 3.11+ standard library only to audit multi-turn agent trajectories from JSONL or JSON (array, wrapper object, or single trajectory) in single-trace mode (`--candidate`) or paired baseline-vs-candidate quantization regression mode (`--baseline` + `--candidate`), with optional `--schema` JSON Schema validation.
+- Implement deterministic rule suites `LD101` (consecutive and periodic identical no-op tool loops with zero workspace/state progress via `--max-thrash-rate`, `--max-consecutive-noops`, paired `--max-thrash-rate-increase`), `LD201` (early turns `<= 3` vs late turns `>= 4` tool-call JSON/schema contract collapse via `--max-late-drop-pp`, paired `--max-late-drop-increase-pp`, and `--min-late-turns`), `LD301` (error-blind retries, hallucinated flag persistence, and missing/denied path retries via `--max-error-blind-retries`, `--max-error-blind-retry-rate`, paired `--max-error-blind-retry-increase`), and `LD401` (housekeeping token waste ratio and tokens-per-progress-step efficiency via `--max-housekeeping-ratio`, `--max-tokens-per-progress`, paired `--max-housekeeping-ratio-increase`, `--max-tokens-per-progress-multiplier`), evaluated on exact rational fractions before six-decimal half-up rounding.
+- Enforce deterministic four-state exit contract (`0` = pass, `3` = gate violation/regression after writing reports, `4` = insufficient late turns when `--min-late-turns` is unmet and no regression occurred, `2` = invalid args/input/symlink/existing `--out`), create-only `--out` artifacts (`loop-drift-report.json`, `loop-drift-report.md`, and zero-script CSP-hardened `loop-drift-report.html` with `script-src 'none'` and an inline pure-SVG **Multi-Turn Loop Collapse Timeline**), symlink-escape guard, and `<USER_HOME>` / `<REDACTED_SECRET>` redaction.
+- Add synthetic fixtures (`examples/loop_drift/q8_clean_loops.jsonl`, `q4km_thrashing_loops.jsonl`, `q4km_tuned_loops.jsonl`, `run_demo.py`), offline 15-second terminal demo GIF (`docs/assets/loop-drift-demo.gif`), sanitized transcript (`docs/assets/loop-drift-demo-transcript.txt`), and 23 unit/CLI tests (`tests/test_loop_drift.py`).
+
+### Changed
+- Update matching **60-file** public source allowlists across `scripts/build_source.py`, `scripts/check_source_bundle.py`, and `tests/test_source_bundle.py`, add `loop-drift` smoke checks to `.github/workflows/test.yml`, and update bilingual `README.md` / `README.zh-CN.md`, `docs/source-preview.md`, and `SECURITY.md` for `v0.6.0`.
+
 ## [v0.5.0] - 2026-12-26
 
 Feature release adding the offline deterministic reasoning-token budget, truncation, and degeneration-loop gate (`think-budget`, `edgeeval.__version__ == "0.5.0"`).
