@@ -3,5 +3,8 @@ __pycache__/
 .venv/
 .pytest_cache/
 reports/
+dist/
+build/
+*.egg-info/
 .DS_Store
 Thumbs.db
